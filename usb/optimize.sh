@@ -5,20 +5,27 @@
 sleep 4
 
 # ==============================================================================
-# 1. HARDWARE & CPU PERFORMANCE
+# 1. HARDWARE & CPU PERFORMANCE / POWER BALANCE
 # ==============================================================================
-# Set CPU governor to maximum performance to prevent throttling on software rendering
-for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
-    echo performance > "$g" 2>/dev/null
-done
-for g in /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference; do
-    echo performance > "$g" 2>/dev/null
-done
+# Force performance governor/EPP only during software rendering; on hardware GPU
+# laptops/tablets let Intel HWP scale down at idle while keeping full turbo on load.
+if [ "$(getprop ro.gbos.software_rendering)" = 1 ]; then
+    for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
+        echo performance > "$g" 2>/dev/null
+    done
+    for g in /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference; do
+        echo performance > "$g" 2>/dev/null
+    done
+elif ls /sys/class/power_supply/BAT* >/dev/null 2>&1; then
+    for g in /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference; do
+        echo balance_power > "$g" 2>/dev/null
+    done
+fi
 
-# Disable USB autosuspend on mice/keyboards so there is no wake latency
-for d in /sys/bus/usb/devices/*/power/control; do
-    echo on > "$d" 2>/dev/null
-done
+# Enable HDA audio codec runtime power saving when idle
+if [ -w /sys/module/snd_hda_intel/parameters/power_save ]; then
+    echo 1 > /sys/module/snd_hda_intel/parameters/power_save 2>/dev/null
+fi
 
 # Ensure all cpusets are valid for the actual online CPU count (e.g. 0-3 on a 4-thread CPU)
 # Google's powerhint assumes 8 cores (4-7) which fails with EINVAL and starves background tasks
@@ -32,15 +39,19 @@ setprop vendor.sys_tuner.disable_cpuset_config true
 # Stop OEM proprietary touchpad inhibitor if it is spinning in a 1-second busy loop
 stop touchpad-inhibitor 2>/dev/null
 
-# Suppress drmhwc 60 FPS gamma log spam that causes SurfaceFlinger frame pacing jitter
+# Suppress drmhwc 60 FPS gamma log spam and libperfmgr 8-core cpuset warning spam
 setprop log.tag.drmhwc WARN
 setprop persist.log.tag.drmhwc WARN
+setprop log.tag.libperfmgr E
+setprop persist.log.tag.libperfmgr E
+
+TOTAL_MEM_KB=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null)
+[ -n "$TOTAL_MEM_KB" ] || TOTAL_MEM_KB=8000000
 
 # ==============================================================================
 # 2. DISABLE WINDOW BLURS & STREAMLINE ANIMATIONS
 # ==============================================================================
-# Only while the CPU composites (hook.sh sets ro.gbos.software_rendering=1 then). With a hardware GPU the animations and blur stay at
-# Google's defaults: forcing them off on every boot (builds from 2026-11-04) made the UI look broken and overrode the user's settings.
+# On software rendering or <=4 GB RAM devices, disable window blurs to reduce compositor load.
 if [ "$(getprop ro.gbos.software_rendering)" = 1 ]; then
     settings put global disable_window_blurs 1 2>/dev/null
     cmd window disable-blur 1 2>/dev/null
@@ -48,6 +59,10 @@ if [ "$(getprop ro.gbos.software_rendering)" = 1 ]; then
     settings put global window_animation_scale 0 2>/dev/null
     settings put global transition_animation_scale 0 2>/dev/null
     settings put global animator_duration_scale 0 2>/dev/null
+elif [ "$TOTAL_MEM_KB" -le 4800000 ]; then
+    settings put global disable_window_blurs 1 2>/dev/null
+    cmd window disable-blur 1 2>/dev/null
+    setprop persist.sys.sf.disable_blurs 1 2>/dev/null
 elif [ "$(getprop persist.gbos.anim_restored)" != 1 ]; then
     # One-time repair for installs that already got the values above written into /data by the 2026-11-04 builds.
     settings put global disable_window_blurs 0 2>/dev/null
@@ -60,7 +75,7 @@ elif [ "$(getprop persist.gbos.anim_restored)" != 1 ]; then
 fi
 
 # ==============================================================================
-# 3. DISABLE SWAP (Protects storage from wear, latency spikes, and stalls)
+# 3. SWAP / ZRAM TUNING (RAM-only zram on <=4 GB devices; disabled on 8+ GB)
 # ==============================================================================
 swapoff -a 2>/dev/null
 if [ -e /sys/block/zram0/reset ]; then
@@ -68,7 +83,16 @@ if [ -e /sys/block/zram0/reset ]; then
 fi
 rm -rf /data/per_boot/zram_swap /data/vendor/swap 2>/dev/null
 
-sysctl -w vm.swappiness=0 2>/dev/null
+if [ "$TOTAL_MEM_KB" -le 4800000 ] && [ -e /dev/block/zram0 ]; then
+    echo lz4 > /sys/block/zram0/comp_algorithm 2>/dev/null
+    echo 2147483648 > /sys/block/zram0/disksize 2>/dev/null
+    if mkswap /dev/block/zram0 >/dev/null 2>&1 && swapon /dev/block/zram0 >/dev/null 2>&1; then
+        sysctl -w vm.swappiness=100 2>/dev/null
+        sysctl -w vm.page-cluster=0 2>/dev/null
+    fi
+else
+    sysctl -w vm.swappiness=0 2>/dev/null
+fi
 sysctl -w vm.dirty_background_ratio=5 2>/dev/null
 sysctl -w vm.dirty_ratio=10 2>/dev/null
 sysctl -w vm.vfs_cache_pressure=100 2>/dev/null
@@ -124,8 +148,13 @@ done
 # ==============================================================================
 # 6. SUPPORT USER BACKGROUND PROCESSES & MULTITASKING (User 10)
 # ==============================================================================
-setprop persist.sys.max_cached_processes 64
-setprop ro.sys.fw.bg_apps_limit 64
+if [ "$TOTAL_MEM_KB" -le 4800000 ]; then
+    setprop persist.sys.max_cached_processes 20
+    setprop ro.sys.fw.bg_apps_limit 20
+else
+    setprop persist.sys.max_cached_processes 64
+    setprop ro.sys.fw.bg_apps_limit 64
+fi
 setprop sys.use_fifo_ui 1
 
 pm grant --user 10 com.google.ambient.streaming android.permission.ACCESS_LOCAL_NETWORK 2>/dev/null

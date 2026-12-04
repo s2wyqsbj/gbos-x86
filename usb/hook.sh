@@ -831,6 +831,25 @@ fi
   else
     SURFACESTART="# gbos: no DMI-approved camera bridge or Surface sleep guard"
   fi
+  GB12START="# gbos: not Samsung Galaxy Book 12"
+  if grep -qi 'SAMSUNG' /sys/class/dmi/id/sys_vendor 2>/dev/null; then
+    case "$(cat /sys/class/dmi/id/product_name 2>/dev/null)" in
+      *Galaxy*Book*12*|*GalaxyBook12*|*SM-W72*)
+        [ -z "$DEVICE_MODEL" ] && DEVICE_MODEL="Samsung Galaxy Book 12"
+        DEVICE_BRAND="${DEVICE_BRAND:-samsung}"
+        DEVICE_MANUFACTURER="${DEVICE_MANUFACTURER:-Samsung}"
+        if [ -d "$G/galaxybook12" ]; then
+          GB12START=""
+          [ -x "$G/galaxybook12/alc298_init" ] && GB12START="start gbos_gb12_audio"
+          [ -x "$G/galaxybook12/galaxybook-brightness" ] && GB12START="$GB12START
+    start gbos_gb12_brightness"
+          [ -f "$G/galaxybook12/galaxybook12-camera.sh" ] && [ -x "$G/galaxybook12/ipu3-loopback" ] && GB12START="$GB12START
+    start gbos_gb12_camera"
+          log "hook: Samsung Galaxy Book 12 hardware helpers enabled"
+        fi
+        ;;
+    esac
+  fi
   IDCRC=
   if [ "${TOUCHPAD_FLICK:-1}" != 0 ]; then
     for tp in $(gbos_touchpads); do
@@ -1047,6 +1066,7 @@ $GBOS_CAMERA_CAPTURE_START
     start gbos_talkback
     start gbos_iptsd
     $SURFACESTART
+    $GB12START
     start gbos_wmsize
 $GBOS_DEBUG_DIAGNOSTIC_START
     start gbos_ksu
@@ -1164,6 +1184,27 @@ service gbos_sleep_guard /system/bin/sh /postinstall/gbos/surface/sleep-guard.sh
     user root
     group root
     seclabel u:r:shell:s0
+    disabled
+
+# Samsung Galaxy Book 12 (SM-W720) ALC298 smart amplifier initializer & OLED DP-AUX brightness daemon
+service gbos_gb12_audio /postinstall/gbos/galaxybook12/alc298_init
+    user root
+    group root audio
+    seclabel u:r:shell:s0
+    oneshot
+    disabled
+
+service gbos_gb12_brightness /system/bin/sh /postinstall/gbos/galaxybook12/run-brightness.sh
+    user root
+    group root graphics
+    seclabel u:r:shell:s0
+    disabled
+
+service gbos_gb12_camera /system/bin/sh /postinstall/gbos/galaxybook12/galaxybook12-camera.sh
+    user root
+    group root camera
+    seclabel u:r:shell:s0
+    oneshot
     disabled
 
 # ACCESSIBILITY=talkback in gbos.cfg: switch Google's TalkBack screen reader on (users 0 and 10, as gbos_skip_setup) so a blind user gets speech
@@ -1310,6 +1351,8 @@ DROP='^ro.boot.hypervisor.protected_vm.supported=|^ro.surface_flinger.has_wide_c
 [ "${DRMHWC_VERBOSE:-0}" != 1 ] && DROP="$DROP|^log.tag.drmhwc=|^persist.log.tag.drmhwc="
 [ -n "$DENSITY" ] && DROP="$DROP|^ro.sf.lcd_density="
 [ -n "$DEVICE_MODEL" ] && DROP="$DROP|^ro.product.model=|^ro.product.vendor.model=|^ro.product.marketname=|^ro.product.vendor.marketname="
+[ -n "$DEVICE_BRAND" ] && DROP="$DROP|^ro.product.brand=|^ro.product.vendor.brand="
+[ -n "$DEVICE_MANUFACTURER" ] && DROP="$DROP|^ro.product.manufacturer=|^ro.product.vendor.manufacturer="
 { grep -v -E "$DROP" /new/vendor/build.prop
   echo "ro.surface_flinger.has_wide_color_display=false"
   echo "ro.surface_flinger.has_HDR_display=false"
@@ -1383,6 +1426,14 @@ DROP='^ro.boot.hypervisor.protected_vm.supported=|^ro.surface_flinger.has_wide_c
     echo "ro.product.vendor.model=$DEVICE_MODEL"
     echo "ro.product.marketname=$DEVICE_MODEL"
     echo "ro.product.vendor.marketname=$DEVICE_MODEL"
+  fi
+  if [ -n "$DEVICE_BRAND" ]; then
+    echo "ro.product.brand=$DEVICE_BRAND"
+    echo "ro.product.vendor.brand=$DEVICE_BRAND"
+  fi
+  if [ -n "$DEVICE_MANUFACTURER" ]; then
+    echo "ro.product.manufacturer=$DEVICE_MANUFACTURER"
+    echo "ro.product.vendor.manufacturer=$DEVICE_MANUFACTURER"
   fi
 } > /tmp/vendor.build.prop && mount --bind /tmp/vendor.build.prop /new/vendor/build.prop \
   && log "hook: vendor build.prop: protected_vm.supported hidden, sRGB-only display, lcd_density=${DENSITY:-stock}, software GPU props=${GPU_SW:-0}"
@@ -1699,6 +1750,42 @@ if [ -f $G/audio/gbos-hda-pch/audio_config.xml ]; then
     && mount --bind $ADEF /new/vendor/etc/data/hal_configs/audio_default.xml \
     && log "hook: audio config $AC (card id ${CID:-none}, name ${CNAME:-none}) active"
   fi
+fi
+if grep -qi 'SAMSUNG' /sys/class/dmi/id/sys_vendor 2>/dev/null; then
+  case "$(cat /sys/class/dmi/id/product_name 2>/dev/null)" in
+    *Galaxy*Book*12*|*GalaxyBook12*|*SM-W72*)
+      if [ -d "$G/galaxybook12" ]; then
+        mkdir -p /dev/snd 2>/dev/null || true
+        for _hw in /sys/class/sound/hwC*; do
+          [ -r "$_hw/dev" ] || continue
+          _hn=${_hw##*/}; _hd=$(cat "$_hw/dev")
+          [ -e "/dev/snd/$_hn" ] || mknod -m 0660 "/dev/snd/$_hn" c "${_hd%:*}" "${_hd#*:}" 2>/dev/null || true
+        done
+        for _ax in /sys/class/drm_dp_aux/drm_dp_aux*; do
+          [ -r "$_ax/dev" ] || continue
+          _an=${_ax##*/}; _ad=$(cat "$_ax/dev")
+          [ -e "/dev/$_an" ] || mknod -m 0600 "/dev/$_an" c "${_ad%:*}" "${_ad#*:}" 2>/dev/null || true
+        done
+        if [ ! -e /dev/drm_dp_aux0 ]; then
+          _first_aux=$(ls /dev/drm_dp_aux* 2>/dev/null | head -n 1)
+          [ -n "$_first_aux" ] && ln -sf "$_first_aux" /dev/drm_dp_aux0 2>/dev/null || true
+        fi
+        if [ -x "$G/galaxybook12/alc298_init" ]; then
+          "$G/galaxybook12/alc298_init" >> "$L/hook.log" 2>&1 || log "hook: galaxybook12 alc298_init failed"
+        fi
+        # Keep Galaxy Book 12 cool and quiet (prevent constant EC fan spin from turbo bursts)
+        echo 1 > /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null || true
+        # Enable PCIe ASPM, SATA ALPM, and PCI runtime PM to reduce battery drain
+        echo powersave > /sys/module/pcie_aspm/parameters/policy 2>/dev/null || true
+        for _hp in /sys/class/scsi_host/host*/link_power_management_policy; do
+          [ -w "$_hp" ] && echo min_power > "$_hp" 2>/dev/null || true
+        done
+        for _pc in 0000:00:05.0 0000:00:17.0 0000:01:00.0; do
+          [ -w "/sys/bus/pci/devices/$_pc/power/control" ] && echo auto > "/sys/bus/pci/devices/$_pc/power/control" 2>/dev/null || true
+        done
+      fi
+      ;;
+  esac
 fi
 # apgetty (UART shell) has no UART configured here and crash-loops
 : > /tmp/empty.rc && mount --bind /tmp/empty.rc /new/system_ext/etc/init/apgetty.rc && log "hook: apgetty disabled"

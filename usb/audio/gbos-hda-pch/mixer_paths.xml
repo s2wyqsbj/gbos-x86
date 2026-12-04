@@ -10,9 +10,13 @@
 	<ctl name="Capture Volume" value="39 39" />
 	<ctl name="IEC958 Playback Switch" value="1" />
 	<path name="Speaker">
+		<ctl name="Master Playback Switch" value="1" />
+		<ctl name="Master Playback Volume" value="127" />
 		<ctl name="Speaker Playback Switch" value="1 1" />
 	</path>
 	<path name="Headphone">
+		<ctl name="Master Playback Switch" value="1" />
+		<ctl name="Master Playback Volume" value="127" />
 		<ctl name="Headphone Playback Switch" value="1 1" />
 	</path>
 	<path name="Mic">

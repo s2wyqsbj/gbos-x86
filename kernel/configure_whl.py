@@ -35,9 +35,13 @@ OVERRIDES = {
     'CFG80211': 'm', 'MAC80211': 'm', 'WLAN_VENDOR_INTEL': 'y', 'IWLWIFI': 'm', 'IWLMVM': 'm',
     # Battery/AC: Google builds these as modules, which won't load on this kernel.
     'ACPI_BATTERY': 'y', 'ACPI_AC': 'y',
-    # Touchpad: the I2C controllers (8086:9de8/9de9) are LPSS PCI devices. Without this the touchpad
-    # is only its PS/2 fallback (no scrolling or gestures).
-    'MFD_INTEL_LPSS': 'y', 'MFD_INTEL_LPSS_PCI': 'y',
+    # Touchpad/touchscreen: PCI LPSS controllers (8086:9de8/9de9) plus ACPI-mode LPSS I2C (e.g. INT3446/INT3447 on Galaxy Book 12).
+    'MFD_INTEL_LPSS': 'y', 'MFD_INTEL_LPSS_PCI': 'y', 'MFD_INTEL_LPSS_ACPI': 'y',
+    # Galaxy Book 12 OLED DP-AUX brightness, ST accelerometer, and IPU3 cameras
+    'DRM_DISPLAY_DP_AUX_CHARDEV': 'y',
+    'IIO_ST_SENSORS_CORE': 'm', 'IIO_ST_SENSORS_I2C': 'm',
+    'IIO_ST_ACCEL_3AXIS': 'm', 'IIO_ST_ACCEL_I2C_3AXIS': 'm',
+    'VIDEO_IPU3_CIO2': 'm', 'VIDEO_IMX258': 'm', 'VIDEO_DW9807_VCM': 'm', 'VIDEO_V4L2_CCI': 'm',
     # Audio: legacy HDA + Realtek ALC3254 (ALC269 family) + HDMI, instead of Google's SOF modules.
     # Needs snd_intel_dspcfg.dsp_driver=1 on the cmdline (isa_emu_patch/debug_cmdline.txt). The internal
     # mic is on the codec (pin 0x12), so it works with this driver too.

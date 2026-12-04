@@ -619,12 +619,38 @@ gbos_hda_pins() {
   done
 }
 
+gbos_is_galaxybook12() {
+  sys=${GBOS_SYSFS_ROOT:-/sys}
+  case "$(cat "$sys/class/dmi/id/sys_vendor" 2>/dev/null)" in
+    *SAMSUNG*|*Samsung*) ;;
+    *) return 1 ;;
+  esac
+  case "$(cat "$sys/class/dmi/id/product_name" 2>/dev/null)" in
+    *Galaxy*Book*12*|*GalaxyBook12*|*SM-W72*) return 0 ;;
+  esac
+  return 1
+}
+
+gbos_load_galaxybook12_modules() {
+  gbos_is_galaxybook12 || return 0
+  [ -d "$G/galaxybook12/kmod" ] || return 0
+  _gk="$G/galaxybook12/kmod"
+  for _dep in st_sensors st_sensors_i2c st_accel st_accel_i2c industrialio v4l2-cci videobuf2-dma-sg; do
+    modprobe -q "$_dep" 2>/dev/null || true
+  done
+  for _m in st_accel_samsung bh1730_samsung ipu-bridge intel_skl_int3472_common intel_skl_int3472_discrete ipu3-cio2 dw9807-vcm imx258 imx241; do
+    [ -f "$_gk/$_m.ko" ] && insmod "$_gk/$_m.ko" 2>/dev/null || true
+  done
+  log "hwdetect: loaded Samsung Galaxy Book 12 modules from $_gk"
+}
+
 # Whole thing; $1 = seconds to wait for devices (default 15).
 gbos_hwdetect() {
   [ -f $G/gbos.cfg ] && [ "$HWDETECT" = 0 ] && { log "hwdetect: disabled (HWDETECT=0)"; return 0; }
   [ -d $G/firmware ] && echo -n $G/firmware > $GBOS_FWPATH
   if gbos_modules_mount && gbos_modopts; then
     gbos_load_soundwire_codecs "before coldplug"
+    gbos_load_galaxybook12_modules
     gbos_coldplug && gbos_wait_devices ${1:-15}
   fi
   # The brightness keys/backlight need acpi_video when the panel has no native backlight.
