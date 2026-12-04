@@ -97,4 +97,4 @@
 ## 5. 最新镜像产出
 
 - 镜像文件：`dist/gbOS86-20261204.img`（`6,712,983,552` 字节）
-- SHA-256：`7d6c274b127c147f4f5d21fb39e6da0631cb767f5fabc909f8ca79a3541d0cb2`
+- SHA-256：`786eabc5ca7a3235a6ff1d2f4dc42b9d121a6b8257a024feae94b8e040724f51`
