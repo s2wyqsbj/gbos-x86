@@ -123,6 +123,7 @@ SensorsSubHal::SensorsSubHal() : mCallback(nullptr), mNextHandle(1) {
     std::vector<iio_device_data> iio_devices;
     const auto sensors_config_list = readSensorsConfigFromXml();
     const bool latitude7320_profile = isLatitude7320System();
+    const bool galaxybook12_profile = isGalaxyBook12System();
     err = load_iio_devices(DEFAULT_IIO_DIR, &iio_devices, isSensorSupported,
                            latitude7320_profile);
     if (err == 0) {
@@ -164,15 +165,26 @@ SensorsSubHal::SensorsSubHal() : mCallback(nullptr), mNextHandle(1) {
     } else {
         ALOGE("SensorsSubHal: load_iio_devices returned error %d", err);
     }
-    if (latitude7320_profile) {
+    if (latitude7320_profile || galaxybook12_profile) {
+        if (galaxybook12_profile) {
+            polling_accel_data accel;
+            if (find_polling_accel_sensor(DEFAULT_IIO_DIR, &accel) == 0) {
+                const int32_t handle = mNextHandle++;
+                mSensors[handle] = std::make_unique<PollingAccelSensor>(handle, this, accel);
+                ALOGI("Added polling accelerometer %s at %s (scale %f)", accel.name.c_str(),
+                      accel.sysfspath.c_str(), accel.scale);
+            } else {
+                ALOGI("No Galaxy Book 12 polling accelerometer found");
+            }
+        }
         light_sensor_data light;
         if (find_light_sensor(DEFAULT_IIO_DIR, &light) == 0) {
             const int32_t handle = mNextHandle++;
             mSensors[handle] = std::make_unique<LightSensor>(handle, this /* callback */, light);
-            ALOGI("Added ambient light sensor %s (scale %f, offset %f)", light.sysfspath.c_str(),
-                  light.scale, light.offset);
+            ALOGI("Added ambient light sensor %s (%s, scale %f, offset %f)",
+                  light.name.c_str(), light.sysfspath.c_str(), light.scale, light.offset);
         } else {
-            ALOGI("No HID ambient light sensor found");
+            ALOGI("No ambient light sensor found");
         }
     }
 }
@@ -263,12 +275,11 @@ Return<void> SensorsSubHal::debug(const hidl_handle& fd, const hidl_vec<hidl_str
     stream << "Available sensors:" << std::endl;
     for (auto& sensor : mSensors) {
         SensorInfo info = sensor.second->getSensorInfo();
-        HWSensorBase* hwSensor = static_cast<HWSensorBase*>(sensor.second.get());
         stream << "Name: " << info.name << std::endl;
         stream << "handle: " << info.sensorHandle << std::endl;
         stream << "resolution: " << info.resolution << " minDelay: " << info.minDelay
                << " maxDelay:" << info.maxDelay << std::endl;
-        stream << "iio path" << hwSensor->mIioData.sysfspath << std::endl;
+        stream << "iio path: " << sensor.second->sysfsPath() << std::endl;
     }
 
     stream << std::endl;

@@ -88,9 +88,9 @@
 
 ## 4. 已知未完事项（Android HAL 层）
 
-以下功能已完成内核态驱动加载，但因 Android `lapis` 系统层缺少对应 HAL，仍需后续按需补齐：
-1. **相机（已通过 `v4l2loopback` 桥接完成）**：已新增 [kernel/ipu3-loopback.c](../kernel/ipu3-loopback.c) 与 [usb/galaxybook12/galaxybook12-camera.sh](../usb/galaxybook12/galaxybook12-camera.sh)，将后置 `imx258 2-001a`（`1048x780`）与前置 `imx258 5-0037`（`2592x1944`）通过 IPU3 10-bit 解包与去马赛克转为 `1280x720` YUYV，经 `/dev/video64`、`/dev/video65` 暴露给 Android USB Camera HAL（实机 `dumpsys media.camera` 已识别 `Number of camera devices: 2`，支持 `CID_READERS` 按需启停）。
-2. **重力自动旋转与自动亮度**：`st_accel_samsung.ko` 与 `bh1730_samsung.ko` 仅提供 Linux IIO sysfs 节点；Android 不使用 `iio-sensor-proxy`，需后续补充基于 IIO 的 Android Sensors 2.1 sub-HAL。
+以下功能已完成内核态驱动加载，Android HAL 层适配进展如下：
+1. **相机（已通过 `v4l2loopback` 桥接完成）**：已新增 [kernel/ipu3-loopback.c](../kernel/ipu3-loopback.c) 与 [usb/galaxybook12/galaxybook12-camera.sh](../usb/galaxybook12/galaxybook12-camera.sh)，将后置 `imx258 2-001a`（`1048x780`）与前置 `imx258 5-0037`（`2592x1944`）通过 IPU3 10-bit 解包与去马赛克转为 `1280x720` YUYV，经 `/dev/video64`、`/dev/video65` 暴露给 Android USB Camera HAL（实机 `dumpsys media.camera` 已识别 `Number of camera devices: 2`，支持 `CID_READERS` 按需启停，并以常驻守护进程防止 `init` `SIGKILL`）。
+2. **重力自动旋转与自动亮度（已实现原生 Android Sensors 2.1 sub-HAL，需重编/刷入镜像开机加载）**：扩展 [sensors/trogdor/](../sensors/trogdor/) 新增 `PollingAccelSensor`（适配无硬件 IIO trigger 的 `lis2hh12`，按 `61-sensor-galaxybook12.hwdb` 映射坐标）与 `bh1730_samsung`（`in_illuminance_input`）支持，编出 [usb/galaxybook12/android.hardware.sensors@2.1-trogdor-subhal.so](../usb/galaxybook12/android.hardware.sensors@2.1-trogdor-subhal.so)，并在 [usb/sensor_vendor_overlay.sh](../usb/sensor_vendor_overlay.sh) 与 [usb/hook.sh](../usb/hook.sh) 中按 DMI 自动挂载 sub-HAL 与自动旋转/自动亮度 RRO overlay；实机 `android.hardware.sensors-service.multihal` 已验证成功加载并枚举 `lis2hh12` 与 `bh1730_samsung`（`SensorService` 与 RRO overlay 需刷机重启生效）。
 
 ---
 

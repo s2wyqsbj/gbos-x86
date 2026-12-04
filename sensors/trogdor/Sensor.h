@@ -85,6 +85,7 @@ class SensorBase {
 
     bool isEnabled() const;
     OperationMode getOperationMode() const;
+    virtual const char* sysfsPath() const { return ""; }
 
   protected:
     friend class SensorThread;
@@ -112,6 +113,7 @@ class HWSensorBase : public SensorBase {
     Result batch(int64_t samplingPeriodNs) override;
     Result activate(bool enable) override;
     Result flush() override;
+    const char* sysfsPath() const override { return mIioData.sysfspath.c_str(); }
     struct iio_device_data mIioData;
 
   protected:
@@ -162,6 +164,7 @@ class LightSensor : public SensorBase {
     ~LightSensor();
     Result batch(int64_t samplingPeriodNs) override;
     Result activate(bool enable) override;
+    const char* sysfsPath() const override { return mData.sysfspath.c_str(); }
 
   protected:
     void pollSensor() override;
@@ -171,6 +174,25 @@ class LightSensor : public SensorBase {
     struct light_sensor_data mData;
     double mLastLux = 0;
     bool mHaveLast = false;
+};
+
+class PollingAccelSensor : public SensorBase {
+  public:
+    PollingAccelSensor(int32_t sensorHandle, ISensorsEventCallback* callback,
+                       const struct polling_accel_data& data);
+    ~PollingAccelSensor();
+    Result batch(int64_t samplingPeriodNs) override;
+    Result activate(bool enable) override;
+    const char* sysfsPath() const override { return mData.sysfspath.c_str(); }
+
+  protected:
+    void pollSensor() override;
+
+  private:
+    static constexpr int64_t kMinPollPeriodNs = 20000000;   // 50 Hz
+    static constexpr int64_t kMaxPollPeriodNs = 200000000;  // 5 Hz
+    static constexpr int64_t kDefaultPollPeriodNs = 50000000;  // 20 Hz
+    struct polling_accel_data mData;
 };
 
 }  // namespace implementation

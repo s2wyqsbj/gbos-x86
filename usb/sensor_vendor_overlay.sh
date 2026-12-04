@@ -6,14 +6,26 @@ gbos_prepare_sensor_vendor_overlay() {
   _sensor_vendor=$_sensor_root/vendor
   _sensor_hal_name=android.hardware.sensors@2.1-trogdor-subhal.so
   _sensor_source=$G/sensors/$_sensor_hal_name
+  [ -s "$_sensor_source" ] || _sensor_source=$G/galaxybook12/$_sensor_hal_name
   _sensor_hals=$_sensor_vendor/etc/sensors/hals.conf
   # /dev is tmpfs already, and stage0 moves it into the new root before switch_root.
   _sensor_tmp=${SENSOR_HAL_TMP:-/dev/.gbos-sensor-hal}
 
-  if [ "${SENSOR_HAL:-0}" != 1 ] ||
-     [ "$(cat "$_sensor_sysfs/class/dmi/id/sys_vendor" 2>/dev/null)" != "Dell Inc." ] ||
-     [ "$(cat "$_sensor_sysfs/class/dmi/id/product_name" 2>/dev/null)" != "Latitude 7320 Detachable" ] ||
-     [ "$(cat "$_sensor_sysfs/class/dmi/id/board_name" 2>/dev/null)" != "0TNW0H" ] ||
+  _sensor_dmi_ok=0
+  if [ "$(cat "$_sensor_sysfs/class/dmi/id/sys_vendor" 2>/dev/null)" = "Dell Inc." ] &&
+     [ "$(cat "$_sensor_sysfs/class/dmi/id/product_name" 2>/dev/null)" = "Latitude 7320 Detachable" ] &&
+     [ "$(cat "$_sensor_sysfs/class/dmi/id/board_name" 2>/dev/null)" = "0TNW0H" ] &&
+     [ "${SENSOR_HAL:-0}" = 1 ]; then
+    _sensor_dmi_ok=1
+  elif grep -qi 'SAMSUNG' "$_sensor_sysfs/class/dmi/id/sys_vendor" 2>/dev/null; then
+    case "$(cat "$_sensor_sysfs/class/dmi/id/product_name" 2>/dev/null)" in
+      *Galaxy*Book*12*|*GalaxyBook12*|*SM-W72*)
+        [ "${SENSOR_HAL:-1}" = 1 ] && _sensor_dmi_ok=1
+        ;;
+    esac
+  fi
+
+  if [ "$_sensor_dmi_ok" != 1 ] ||
      [ ! -s "$_sensor_source" ] || [ ! -d "$_sensor_vendor/lib64" ] ||
      [ ! -f "$_sensor_hals" ] ||
      ! grep -Fq '/vendor/lib64/android.hardware.sensors@2.1-Desktop-IIO-Subhal.so' "$_sensor_hals"; then

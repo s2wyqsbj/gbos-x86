@@ -252,6 +252,34 @@ bool isLatitude7320System() {
     return isLatitude7320Dmi(sys_vendor, product_name, board_name);
 }
 
+static bool contains_icase(const std::string& haystack, const std::string& needle) {
+    if (needle.empty()) return true;
+    auto it = std::search(
+            haystack.begin(), haystack.end(), needle.begin(), needle.end(),
+            [](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); });
+    return it != haystack.end();
+}
+
+bool isGalaxyBook12Dmi(const std::string& sys_vendor, const std::string& product_name,
+                       const std::string& board_name) {
+    if (!contains_icase(sys_vendor, "SAMSUNG")) return false;
+    return contains_icase(product_name, "Galaxy Book 12") ||
+           contains_icase(product_name, "GalaxyBook12") ||
+           contains_icase(product_name, "SM-W72") || contains_icase(board_name, "SM-W72");
+}
+
+bool isGalaxyBook12System() {
+    std::string sys_vendor;
+    std::string product_name;
+    std::string board_name;
+    if (sysfs_read_str("/sys/class/dmi/id/sys_vendor", &sys_vendor)) {
+        return false;
+    }
+    (void)sysfs_read_str("/sys/class/dmi/id/product_name", &product_name);
+    (void)sysfs_read_str("/sys/class/dmi/id/board_name", &board_name);
+    return isGalaxyBook12Dmi(sys_vendor, product_name, board_name);
+}
+
 bool applyProvisionalLatitude7320Range(iio_device_data* sensor) {
     if (!sensor || !sensor->provisional_latitude7320_profile) return false;
     if (sensor->name == "accel_3d") {
@@ -270,7 +298,9 @@ bool applyProvisionalLatitude7320Range(iio_device_data* sensor) {
 int read_illuminance_lux(const light_sensor_data& light, double* lux) {
     float raw = 0;
     if (!lux) return -EINVAL;
-    int err = sysfs_read_float(light.sysfspath + "/in_illuminance_raw", &raw);
+    const std::string attr =
+            light.value_attr.empty() ? "in_illuminance_raw" : light.value_attr;
+    int err = sysfs_read_float(light.sysfspath + "/" + attr, &raw);
     if (err) return err;
     if (!std::isfinite(raw)) return -EINVAL;
     *lux = illuminanceLux(raw, light.scale, light.offset);
@@ -296,19 +326,86 @@ int find_light_sensor(const std::string& iio_dir, light_sensor_data* light) {
         const std::string dir = iio_dir + (iio_dir.empty() || iio_dir.back() == '/' ? "" : "/") + name;
         std::string sensor_name;
         float scale = 0, offset = 0, raw = 0;
-        if (get_sensor_name(dir, &sensor_name) || sensor_name != "als") continue;
-        if (sysfs_read_float(dir + "/in_illuminance_raw", &raw) ||
-            sysfs_read_float(dir + "/in_illuminance_scale", &scale) || !std::isfinite(scale) ||
+        if (get_sensor_name(dir, &sensor_name)) continue;
+        if (sensor_name == "als") {
+            if (sysfs_read_float(dir + "/in_illuminance_raw", &raw) ||
+                sysfs_read_float(dir + "/in_illuminance_scale", &scale) || !std::isfinite(scale) ||
+                scale <= 0)
+                continue;
+            if (sysfs_read_float(dir + "/in_illuminance_offset", &offset) || !std::isfinite(offset))
+                offset = 0;
+            light->sysfspath = dir;
+            light->name = sensor_name;
+            light->value_attr = "in_illuminance_raw";
+            light->scale = scale;
+            light->offset = offset;
+            return 0;
+        }
+        if (sensor_name == "bh1730_samsung") {
+            if (sysfs_read_float(dir + "/in_illuminance_input", &raw) || !std::isfinite(raw))
+                continue;
+            light->sysfspath = dir;
+            light->name = sensor_name;
+            light->value_attr = "in_illuminance_input";
+            light->scale = 1.0;
+            light->offset = 0.0;
+            return 0;
+        }
+    }
+    return -ENOENT;
+}
+
+int find_polling_accel_sensor(const std::string& iio_dir, polling_accel_data* accel) {
+    DirPtr dp(nullptr, closedir);
+    const struct dirent* ent;
+
+    if (!accel) return -EINVAL;
+    int ret = sysfs_opendir(iio_dir, &dp);
+    if (ret) return ret;
+    std::vector<std::string> candidates;
+    while (ent = readdir(dp.get()), ent != nullptr) {
+        if (strncmp(ent->d_name, "iio:device", strlen("iio:device")) == 0)
+            candidates.push_back(ent->d_name);
+    }
+    std::sort(candidates.begin(), candidates.end(), [](const std::string& a, const std::string& b) {
+        return a.size() != b.size() ? a.size() < b.size() : a < b;
+    });
+    for (const auto& name : candidates) {
+        const std::string dir = iio_dir + (iio_dir.empty() || iio_dir.back() == '/' ? "" : "/") + name;
+        std::string sensor_name;
+        float scale = 0, raw = 0;
+        if (get_sensor_name(dir, &sensor_name) || sensor_name != "lis2hh12") continue;
+        if (sysfs_read_float(dir + "/in_accel_x_scale", &scale) || !std::isfinite(scale) ||
             scale <= 0)
             continue;
-        if (sysfs_read_float(dir + "/in_illuminance_offset", &offset) || !std::isfinite(offset))
-            offset = 0;
-        light->sysfspath = dir;
-        light->scale = scale;
-        light->offset = offset;
+        if (sysfs_read_float(dir + "/in_accel_x_raw", &raw) ||
+            sysfs_read_float(dir + "/in_accel_y_raw", &raw) ||
+            sysfs_read_float(dir + "/in_accel_z_raw", &raw))
+            continue;
+        accel->sysfspath = dir;
+        accel->name = sensor_name;
+        accel->scale = scale;
         return 0;
     }
     return -ENOENT;
+}
+
+int read_polling_accel_mps2(const polling_accel_data& accel, float* ax, float* ay, float* az) {
+    float rx = 0, ry = 0, rz = 0;
+    if (!ax || !ay || !az) return -EINVAL;
+    int err = sysfs_read_float(accel.sysfspath + "/in_accel_x_raw", &rx);
+    if (err) return err;
+    err = sysfs_read_float(accel.sysfspath + "/in_accel_y_raw", &ry);
+    if (err) return err;
+    err = sysfs_read_float(accel.sysfspath + "/in_accel_z_raw", &rz);
+    if (err) return err;
+    if (!std::isfinite(rx) || !std::isfinite(ry) || !std::isfinite(rz)) return -EINVAL;
+    // Samsung Galaxy Book 12 (SM-W720) Linux mount_matrix is [0,-1,0; -1,0,0; 0,0,-1].
+    // Android reports gravity with the opposite sign to Linux HID/mount_matrix, yielding (+ry, +rx, +rz).
+    *ax = static_cast<float>(ry * accel.scale);
+    *ay = static_cast<float>(rx * accel.scale);
+    *az = static_cast<float>(rz * accel.scale);
+    return 0;
 }
 
 int set_sampling_frequency(const std::string& device_dir, const double frequency) {

@@ -635,8 +635,9 @@ HWSensorBase::HWSensorBase(int32_t sensorHandle, ISensorsEventCallback* callback
 LightSensor::LightSensor(int32_t sensorHandle, ISensorsEventCallback* callback,
                          const struct light_sensor_data& data)
     : SensorBase(sensorHandle, callback, SensorType::LIGHT), mData(data) {
-    mSensorInfo.name = "als";
-    mSensorInfo.vendor = "gbos (HID sensor hub)";
+    mSensorInfo.name = data.name.empty() ? "als" : data.name;
+    mSensorInfo.vendor =
+            data.name == "bh1730_samsung" ? "ROHM (gbos)" : "gbos (HID sensor hub)";
     mSensorInfo.flags |= SensorFlagBits::ON_CHANGE_MODE;
     mSensorInfo.resolution = static_cast<float>(data.scale);
     mSensorInfo.maxRange = 100000.0f;
@@ -692,6 +693,73 @@ void LightSensor::pollSensor() {
         }
     }
     std::this_thread::sleep_for(std::chrono::nanoseconds(kPollPeriodNs));
+}
+
+PollingAccelSensor::PollingAccelSensor(int32_t sensorHandle, ISensorsEventCallback* callback,
+                                       const struct polling_accel_data& data)
+    : SensorBase(sensorHandle, callback, SensorType::ACCELEROMETER), mData(data) {
+    mSensorInfo.name = data.name.empty() ? "lis2hh12" : data.name;
+    mSensorInfo.vendor = "STMicroelectronics (gbos)";
+    mSensorInfo.flags |= SensorFlagBits::CONTINUOUS_MODE;
+    mSensorInfo.resolution = static_cast<float>(data.scale);
+    mSensorInfo.maxRange = 19.6133f;  // +-2g
+    mSensorInfo.power = 0;
+    mSensorInfo.minDelay = static_cast<int32_t>(kMinPollPeriodNs / 1000);
+    mSensorInfo.maxDelay = static_cast<int32_t>(kMaxPollPeriodNs / 1000);
+    mSamplingPeriodNs = kDefaultPollPeriodNs;
+    mSensorThread.start();
+}
+
+PollingAccelSensor::~PollingAccelSensor() {
+    {
+        std::unique_lock<std::mutex> lock(mSensorThread.lock());
+        mSensorThread.stop();
+        mSensorThread.notifyAll();
+    }
+    mSensorThread.join();
+}
+
+Result PollingAccelSensor::batch(int64_t samplingPeriodNs) {
+    if (samplingPeriodNs <= 0) return Result::BAD_VALUE;
+    std::unique_lock<std::mutex> lock(mSensorThread.lock());
+    samplingPeriodNs = std::clamp(samplingPeriodNs, kMinPollPeriodNs, kMaxPollPeriodNs);
+    if (mSamplingPeriodNs != samplingPeriodNs) {
+        mSamplingPeriodNs = samplingPeriodNs;
+        mSensorThread.notifyAll();
+    }
+    return Result::OK;
+}
+
+Result PollingAccelSensor::activate(bool enable) {
+    std::unique_lock<std::mutex> lock(mSensorThread.lock());
+    if (mIsEnabled != enable) {
+        mIsEnabled = enable;
+        mSensorThread.notifyAll();
+    }
+    return Result::OK;
+}
+
+void PollingAccelSensor::pollSensor() {
+    if (!mIsEnabled || mMode == OperationMode::DATA_INJECTION) {
+        mSensorThread.wait([this] {
+            return (mIsEnabled && mMode == OperationMode::NORMAL) || mSensorThread.isStopped();
+        });
+        return;
+    }
+    float ax = 0, ay = 0, az = 0;
+    if (read_polling_accel_mps2(mData, &ax, &ay, &az) == 0) {
+        Event event{};
+        event.sensorHandle = mSensorInfo.sensorHandle;
+        event.sensorType = SensorType::ACCELEROMETER;
+        event.timestamp = android::elapsedRealtimeNano();
+        event.u.vec3.x = ax;
+        event.u.vec3.y = ay;
+        event.u.vec3.z = az;
+        event.u.vec3.status = SensorStatus::ACCURACY_HIGH;
+        mCallback->postEvents({event}, mCallback->createScopedWakelock(isWakeUpSensor()));
+    }
+    const int64_t periodNs = mSamplingPeriodNs.load();
+    std::this_thread::sleep_for(std::chrono::nanoseconds(periodNs > 0 ? periodNs : kDefaultPollPeriodNs));
 }
 
 }  // namespace implementation

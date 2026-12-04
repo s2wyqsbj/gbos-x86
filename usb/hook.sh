@@ -189,15 +189,30 @@ gbos_enable_latitude7320_sensors() {
   _sensor_vendor=$_sensor_root/vendor
   _sensor_hals=$_sensor_vendor/etc/sensors/hals.conf
   _sensor_source=$G/sensors/$_sensor_hal_name
+  [ -s "$_sensor_source" ] || _sensor_source=$G/galaxybook12/$_sensor_hal_name
 
-  if [ "${SENSOR_HAL:-0}" != 1 ]; then
-    log "hook: experimental Latitude 7320 Sensors HAL disabled (SENSOR_HAL=0)"
-    return 0
+  _sensor_dmi_target=""
+  if [ "$(cat "$_sensor_sysfs/class/dmi/id/sys_vendor" 2>/dev/null)" = "Dell Inc." ] &&
+     [ "$(cat "$_sensor_sysfs/class/dmi/id/product_name" 2>/dev/null)" = "Latitude 7320 Detachable" ] &&
+     [ "$(cat "$_sensor_sysfs/class/dmi/id/board_name" 2>/dev/null)" = "0TNW0H" ]; then
+    _sensor_dmi_target="latitude7320"
+    if [ "${SENSOR_HAL:-0}" != 1 ]; then
+      log "hook: experimental Latitude 7320 Sensors HAL disabled (SENSOR_HAL=0)"
+      return 0
+    fi
+  elif grep -qi 'SAMSUNG' "$_sensor_sysfs/class/dmi/id/sys_vendor" 2>/dev/null; then
+    case "$(cat "$_sensor_sysfs/class/dmi/id/product_name" 2>/dev/null)" in
+      *Galaxy*Book*12*|*GalaxyBook12*|*SM-W72*)
+        _sensor_dmi_target="galaxybook12"
+        if [ "${SENSOR_HAL:-1}" = 0 ]; then
+          log "hook: Galaxy Book 12 Sensors HAL disabled (SENSOR_HAL=0)"
+          return 0
+        fi
+        ;;
+    esac
   fi
-  if [ "$(cat "$_sensor_sysfs/class/dmi/id/sys_vendor" 2>/dev/null)" != "Dell Inc." ] ||
-     [ "$(cat "$_sensor_sysfs/class/dmi/id/product_name" 2>/dev/null)" != "Latitude 7320 Detachable" ] ||
-     [ "$(cat "$_sensor_sysfs/class/dmi/id/board_name" 2>/dev/null)" != "0TNW0H" ]; then
-    log "hook: experimental Sensors HAL not selected (DMI is not Latitude 7320 Detachable / 0TNW0H)"
+  if [ -z "$_sensor_dmi_target" ]; then
+    log "hook: experimental Sensors HAL not selected (DMI is not Latitude 7320 Detachable / Galaxy Book 12)"
     return 0
   fi
   if [ ! -s "$_sensor_source" ]; then
