@@ -70,19 +70,43 @@ setup_fake_uvc 64 "408/4052/100" "$FRONT_DESC"
 setup_fake_uvc 65 "408/4053/100" "$REAR_DESC"
 
 # Launch front & rear bridges (on-demand streaming via v4l2loopback CID_READERS)
-if ! pgrep -f "ipu3-loopback.*video64" >/dev/null 2>&1; then
-  nohup "$BIN" --media /dev/media0 --sensor "imx258 5-0037" --csi2 "ipu3-csi2 1" --cio2 "ipu3-cio2 1" \
+# Keep this script in the foreground so Android init does not SIGKILL the process group on exit.
+PID_FRONT=""
+PID_REAR=""
+
+start_front() {
+  "$BIN" --media /dev/media0 --sensor "imx258 5-0037" --csi2 "ipu3-csi2 1" --cio2 "ipu3-cio2 1" \
     --video /dev/video1 --width 2592 --height 1944 --out /dev/video64 --out-width 1280 --out-height 720 \
     > /data/local/tmp/ipu3-front.log 2>&1 &
-fi
+  PID_FRONT=$!
+}
 
-if ! pgrep -f "ipu3-loopback.*video65" >/dev/null 2>&1; then
-  nohup "$BIN" --media /dev/media0 --sensor "imx258 2-001a" --csi2 "ipu3-csi2 0" --cio2 "ipu3-cio2 0" \
+start_rear() {
+  "$BIN" --media /dev/media0 --sensor "imx258 2-001a" --csi2 "ipu3-csi2 0" --cio2 "ipu3-cio2 0" \
     --video /dev/video0 --width 1048 --height 780 --out /dev/video65 --out-width 1280 --out-height 720 \
     > /data/local/tmp/ipu3-rear.log 2>&1 &
-fi
+  PID_REAR=$!
+}
+
+trap 'kill "$PID_FRONT" "$PID_REAR" 2>/dev/null; exit 0' TERM INT
+
+killall ipu3-loopback 2>/dev/null || true
+start_front
+start_rear
 
 sleep 1
 killall -9 android.hardware.camera.provider-usb-service.android-desktop 2>/dev/null
 killall -9 cameraserver 2>/dev/null
-echo "=== Galaxy Book 12 Camera Bridge initialized ==="
+echo "=== Galaxy Book 12 Camera Bridge initialized (front=$PID_FRONT rear=$PID_REAR) ==="
+
+while true; do
+  if [ -z "$PID_FRONT" ] || ! kill -0 "$PID_FRONT" 2>/dev/null; then
+    echo "Restarting front ipu3-loopback..."
+    start_front
+  fi
+  if [ -z "$PID_REAR" ] || ! kill -0 "$PID_REAR" 2>/dev/null; then
+    echo "Restarting rear ipu3-loopback..."
+    start_rear
+  fi
+  sleep 5
+done

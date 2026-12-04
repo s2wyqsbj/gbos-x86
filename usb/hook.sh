@@ -1204,7 +1204,6 @@ service gbos_gb12_camera /system/bin/sh /postinstall/gbos/galaxybook12/galaxyboo
     user root
     group root camera
     seclabel u:r:shell:s0
-    oneshot
     disabled
 
 # ACCESSIBILITY=talkback in gbos.cfg: switch Google's TalkBack screen reader on (users 0 and 10, as gbos_skip_setup) so a blind user gets speech
