@@ -1203,12 +1203,11 @@ service gbos_sleep_guard /system/bin/sh /postinstall/gbos/surface/sleep-guard.sh
     seclabel u:r:shell:s0
     disabled
 
-# Samsung Galaxy Book 12 (SM-W720) ALC298 smart amplifier initializer & OLED DP-AUX brightness daemon
-service gbos_gb12_audio /postinstall/gbos/galaxybook12/alc298_init
+# Samsung Galaxy Book 12 (SM-W720) ALC298 smart amplifier supervisor & OLED DP-AUX brightness daemon
+service gbos_gb12_audio /system/bin/sh /postinstall/gbos/galaxybook12/run-audio.sh
     user root
     group root audio
     seclabel u:r:shell:s0
-    oneshot
     disabled
 
 service gbos_gb12_brightness /system/bin/sh /postinstall/gbos/galaxybook12/run-brightness.sh

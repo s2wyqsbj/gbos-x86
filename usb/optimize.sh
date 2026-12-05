@@ -22,8 +22,18 @@ elif ls /sys/class/power_supply/BAT* >/dev/null 2>&1; then
     done
 fi
 
-# Enable HDA audio codec runtime power saving when idle
-if [ -w /sys/module/snd_hda_intel/parameters/power_save ]; then
+# Enable HDA audio codec runtime power saving when idle, except on Samsung Galaxy Book 12
+# where D3 wipes ALC298's external I2C smart amplifiers and resets Node 0x02/0x1a.
+GB12_HDA=0
+if grep -qi 'SAMSUNG' /sys/class/dmi/id/sys_vendor 2>/dev/null; then
+    case "$(cat /sys/class/dmi/id/product_name 2>/dev/null)" in
+        *Galaxy*Book*12*|*GalaxyBook12*|*SM-W72*) GB12_HDA=1 ;;
+    esac
+fi
+if [ "$GB12_HDA" = 1 ]; then
+    [ -w /sys/module/snd_hda_intel/parameters/power_save ] && echo 0 > /sys/module/snd_hda_intel/parameters/power_save 2>/dev/null
+    [ -w /sys/bus/pci/devices/0000:00:1f.3/power/control ] && echo on > /sys/bus/pci/devices/0000:00:1f.3/power/control 2>/dev/null
+elif [ -w /sys/module/snd_hda_intel/parameters/power_save ]; then
     echo 1 > /sys/module/snd_hda_intel/parameters/power_save 2>/dev/null
 fi
 

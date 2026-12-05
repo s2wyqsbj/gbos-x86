@@ -55,9 +55,9 @@
 ### 2.3 用户态静态工具（`usb/galaxybook12/`）
 在 `debian:trixie` 容器中静态编译（零动态库依赖），由 [usb/hook.sh](../usb/hook.sh#L834-L847) 按 DMI 注册并在 Android `init` 中拉起：
 
-1. **[usb/galaxybook12/alc298_init](../usb/galaxybook12/alc298_init)**：
+1. **[usb/galaxybook12/alc298_init](../usb/galaxybook12/alc298_init)** 与 **[usb/galaxybook12/run-audio.sh](../usb/galaxybook12/run-audio.sh)**：
    - 初始化 ALC298 左右声道智能功放（I2C 子地址 `0x31` / `0x34` / `0x1b`）与引脚控制（`0x1a` VREF、`0x17` 扬声器 EAPD、`0x21` 耳机）。
-   - **补充修复**：显式设置 `Node 0x02`（DAC 输出放大器增益 `0x7f` / 0 dB）并取消 `Node 0x17` 静音；同时在 [usb/audio/gbos-hda-pch/mixer_paths.xml](../usb/audio/gbos-hda-pch/mixer_paths.xml#L12-L21) 的 `Speaker` 与 `Headphone` 路径中补全 `Master Playback Switch` 与 `Master Playback Volume=127`，避免 Android `dras` HAL 切换或待机重置后将 `Node 0x02` 归零。
+   - **补充修复与休眠恢复**：显式设置 `Node 0x02`（DAC 输出放大器增益 `0x7f` / 0 dB）并取消 `Node 0x17` 静音，同时在 [usb/audio/gbos-hda-pch/mixer_paths.xml](../usb/audio/gbos-hda-pch/mixer_paths.xml#L12-L21) 的 `Speaker` 与 `Headphone` 路径中补全 `Master Playback Switch` 与 `Master Playback Volume=127`；同时针对 Galaxy Book 12 在 [usb/optimize.sh](../usb/optimize.sh) 中禁用 `snd_hda_intel` `power_save=1`（防止空闲进 D3 清零外置 I2C 智能功放），并由常驻守护脚本 `run-audio.sh` 监听 `/sys/power/suspend_stats/success` 在每次 `s2idle` 唤醒后自动重跑 `alc298_init`。
 2. **[usb/galaxybook12/galaxybook-brightness](../usb/galaxybook12/galaxybook-brightness)** 与 **[usb/galaxybook12/run-brightness.sh](../usb/galaxybook12/run-brightness.sh)**：
    - 剥离 `libudev` 依赖。
    - **补充修复与色彩切换**：原 Linux 版依赖 `fcntl(..., F_NOTIFY, ...)`（`dnotify`），在 Android 内核下直接失败退出导致 `init` 每 5 秒重启一次，造成亮度调节 5 秒滞后。已改为亮屏 50 ms / 息屏 200 ms 轮询 `/sys/class/backlight/intel_backlight/brightness`，同时每 ~250 ms（亮屏时）检查色彩配置文件时间戳并实时通过 `/dev/drm_dp_aux0` 下发 `setColorProfile()`（`0`–`6` 档位）；`run-brightness.sh` 支持从 `gbos.cfg` 读取 `GB12_COLOR_PROFILE`（默认 `3`）。
