@@ -860,6 +860,8 @@ fi
     start gbos_gb12_brightness"
           [ -f "$G/galaxybook12/galaxybook12-camera.sh" ] && [ -x "$G/galaxybook12/ipu3-loopback" ] && GB12START="$GB12START
     start gbos_gb12_camera"
+          [ -f "$G/galaxybook12/gb12-colorprofile.apk" ] && [ -f "$G/galaxybook12/install-color-app.sh" ] && GB12START="$GB12START
+    start gbos_gb12_color_app"
           log "hook: Samsung Galaxy Book 12 hardware helpers enabled"
         fi
         ;;
@@ -1219,6 +1221,13 @@ service gbos_gb12_camera /system/bin/sh /postinstall/gbos/galaxybook12/galaxyboo
     user root
     group root camera
     seclabel u:r:shell:s0
+    disabled
+
+service gbos_gb12_color_app /system/bin/sh /postinstall/gbos/galaxybook12/install-color-app.sh
+    user root
+    group root
+    seclabel u:r:shell:s0
+    oneshot
     disabled
 
 # ACCESSIBILITY=talkback in gbos.cfg: switch Google's TalkBack screen reader on (users 0 and 10, as gbos_skip_setup) so a blind user gets speech

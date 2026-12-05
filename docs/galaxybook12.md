@@ -60,7 +60,9 @@
    - **补充修复**：显式设置 `Node 0x02`（DAC 输出放大器增益 `0x7f` / 0 dB）并取消 `Node 0x17` 静音；同时在 [usb/audio/gbos-hda-pch/mixer_paths.xml](../usb/audio/gbos-hda-pch/mixer_paths.xml#L12-L21) 的 `Speaker` 与 `Headphone` 路径中补全 `Master Playback Switch` 与 `Master Playback Volume=127`，避免 Android `dras` HAL 切换或待机重置后将 `Node 0x02` 归零。
 2. **[usb/galaxybook12/galaxybook-brightness](../usb/galaxybook12/galaxybook-brightness)** 与 **[usb/galaxybook12/run-brightness.sh](../usb/galaxybook12/run-brightness.sh)**：
    - 剥离 `libudev` 依赖。
-   - **补充修复**：原 Linux 版依赖 `fcntl(..., F_NOTIFY, ...)`（`dnotify`），在 Android 内核下直接失败退出导致 `init` 每 5 秒重启一次，造成亮度调节 5 秒滞后。已改为 50 ms 轮询 `/sys/class/backlight/intel_backlight/brightness`，常驻后台实时同步 `/dev/drm_dp_aux0`。
+   - **补充修复与色彩切换**：原 Linux 版依赖 `fcntl(..., F_NOTIFY, ...)`（`dnotify`），在 Android 内核下直接失败退出导致 `init` 每 5 秒重启一次，造成亮度调节 5 秒滞后。已改为亮屏 50 ms / 息屏 200 ms 轮询 `/sys/class/backlight/intel_backlight/brightness`，同时每 ~250 ms（亮屏时）检查色彩配置文件时间戳并实时通过 `/dev/drm_dp_aux0` 下发 `setColorProfile()`（`0`–`6` 档位）；`run-brightness.sh` 支持从 `gbos.cfg` 读取 `GB12_COLOR_PROFILE`（默认 `3`）。
+3. **[gb12-color-app/](../gb12-color-app/)、[usb/galaxybook12/gb12-colorprofile.apk](../usb/galaxybook12/gb12-colorprofile.apk) 与 [usb/galaxybook12/install-color-app.sh](../usb/galaxybook12/install-color-app.sh)**：
+   - 零依赖原生 Android 快捷设置磁贴（`AMOLED 色彩`）与极简选色弹窗（`org.gbos86.gb12color`，无后台常驻进程），支持在 **标准 (sRGB) / AMOLED 影院 (DCI-P3) / AMOLED 照片 (Adobe RGB) / 自适应 (默认)** 及 4–6 扩展曲线间毫秒级硬件热切换，由 `hook.sh` 在 `sys.boot_completed=1` 自动安装并通过 `cmd statusbar add-tile` 注册磁贴。
 
 ### 2.4 早期设备节点补全、型号识别、性能与功耗优化（`usb/hook.sh`、`usb/optimize.sh`）
 在 [usb/hook.sh](../usb/hook.sh) 中按 DMI 门控执行：

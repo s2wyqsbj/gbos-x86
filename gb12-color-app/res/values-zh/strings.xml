@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AMOLED 色彩</string>
+    <string name="tile_label">AMOLED 色彩</string>
+    <string name="dialog_title">AMOLED 屏幕色彩配置</string>
+    <string name="toast_switched">已切换色彩模式：%1$s</string>
+    <string name="profile_0_short">标准 (sRGB)</string>
+    <string name="profile_1_short">影院 (DCI-P3)</string>
+    <string name="profile_2_short">照片 (Adobe RGB)</string>
+    <string name="profile_3_short">自适应 (默认)</string>
+    <string name="profile_4_short">扩展曲线 4</string>
+    <string name="profile_5_short">扩展曲线 5</string>
+    <string name="profile_6_short">扩展曲线 6</string>
+    <string name="profile_0_full">0 · 标准 (自然 sRGB)</string>
+    <string name="profile_1_full">1 · AMOLED 影院 (DCI-P3)</string>
+    <string name="profile_2_full">2 · AMOLED 照片 (Adobe RGB)</string>
+    <string name="profile_3_full">3 · 自适应 (三星默认)</string>
+    <string name="profile_4_full">4 · 扩展色彩曲线 4</string>
+    <string name="profile_5_full">5 · 扩展色彩曲线 5</string>
+    <string name="profile_6_full">6 · 扩展色彩曲线 6</string>
+</resources>

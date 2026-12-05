@@ -9,8 +9,9 @@ In accordance with GNU GPL v2 §2(a), the following source files in this tree we
    - Updated allocation helpers for Linux 6.18 `kzalloc` / `struct_size` API compatibility.
 2. `cameras/int3472-mod/discrete.c` (`2026-12-03`):
    - Adapted `INT3472_GPIO_TYPE_DOVDD` handling for Linux 6.18 `intel_skl_int3472`.
-3. `screen/src/main.c` (`2026-12-01` – `2026-12-03`):
-   - Removed `libudev` dependency and replaced `fcntl(..., F_NOTIFY, ...)` (`dnotify`) with 50 ms sysfs polling on `/sys/class/backlight/intel_backlight/brightness` for Android compatibility.
+3. `screen/src/main.c` (`2026-12-01` – `2026-12-05`):
+   - Removed `libudev` dependency and replaced `fcntl(..., F_NOTIFY, ...)` (`dnotify`) with sysfs polling on `/sys/class/backlight/intel_backlight/brightness` (50 ms while screen on, 200 ms while screen off) for Android compatibility and lower standby wakeups.
+   - Added live hot-switching of AMOLED hardware color profiles (`0`–`6`) via `readLatestColorProfile()` (watching Device-Protected app storage and `/data/misc/gbos/gb12_color_profile`) and `applyColorProfileOnly()`.
 4. `audio/src/alc298_init.c` (`2026-12-01` – `2026-12-03`):
    - Added explicit initialization of `Node 0x02` (DAC output amplifier gain `0x7f`) and unmuting of `Node 0x17`.
 

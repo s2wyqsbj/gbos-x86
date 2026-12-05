@@ -22,6 +22,7 @@
 #include <stdio.h>
 #include <time.h>
 #include <poll.h>
+#include <sys/stat.h>
 #ifdef USE_UDEV
 #include <libudev.h>
 #endif
@@ -80,6 +81,81 @@ static int isScreenOn(void)
     }
 
     return 1;
+}
+
+static const char *const colorProfilePaths[] = {
+    "/data/user_de/10/org.gbos86.gb12color/files/color_profile",
+    "/data/user_de/0/org.gbos86.gb12color/files/color_profile",
+    "/data/user/10/org.gbos86.gb12color/files/color_profile",
+    "/data/user/0/org.gbos86.gb12color/files/color_profile",
+    "/data/misc/gbos/gb12_color_profile",
+    NULL
+};
+
+static int readLatestColorProfile(int fallback, long long *outMtimeNs)
+{
+    int bestProfile = fallback;
+    long long bestMtime = 0;
+
+    for (int i = 0; colorProfilePaths[i] != NULL; i++) {
+        struct stat st;
+        if (stat(colorProfilePaths[i], &st) != 0)
+            continue;
+        long long mtimeNs = (long long)st.st_mtim.tv_sec * 1000000000LL +
+                            (long long)st.st_mtim.tv_nsec;
+        if (mtimeNs <= 0 || mtimeNs < bestMtime)
+            continue;
+        FILE *f = fopen(colorProfilePaths[i], "r");
+        if (!f)
+            continue;
+        char buf[16];
+        if (fgets(buf, sizeof(buf), f) != NULL) {
+            char *p = buf;
+            while (*p == ' ' || *p == '\t')
+                p++;
+            if (*p >= '0' && *p <= '6' &&
+                (p[1] == '\0' || p[1] == '\n' || p[1] == '\r' || p[1] == ' ')) {
+                bestProfile = *p - '0';
+                bestMtime = mtimeNs;
+            }
+        }
+        fclose(f);
+    }
+
+    if (outMtimeNs)
+        *outMtimeNs = bestMtime;
+    return bestProfile;
+}
+
+static int applyColorProfileOnly(int forceReopen)
+{
+    int ret = -1;
+
+    if (pthread_mutex_lock(&sigData.lock) != 0)
+        return -1;
+
+    if (!isScreenOn()) {
+        pthread_mutex_unlock(&sigData.lock);
+        return 0;
+    }
+
+    for (int attempt = 0; attempt < 2; attempt++) {
+        if (forceReopen || attempt > 0 || sigData.aux < 0) {
+            dpAuxClose(sigData.aux);
+            sigData.aux = dpAuxOpen(AUX_PATH);
+        }
+        if (sigData.aux >= 0 && accessParaAuxRegs(sigData.aux) == 0) {
+            setColorProfile(sigData.aux, sigData.dp, sigData.colorProfile);
+            fprintf(stderr, "galaxybook-brightness: color profile -> %d\n",
+                    sigData.colorProfile);
+            fflush(stderr);
+            ret = 0;
+            break;
+        }
+    }
+
+    pthread_mutex_unlock(&sigData.lock);
+    return ret;
 }
 
 int applyBrightnessAndColorProfile(int forceReopen, int applyProfile)
@@ -182,8 +258,9 @@ void watch(aux_t aux, displayBrightness_t *dp, int colorProfile)
     sigData.maxBrightness = strtol(buffer, NULL, 10);
     if (sigData.maxBrightness <= 0)
         sigData.maxBrightness = 5000;
-    sigData.colorProfile = colorProfile;
     sigData.lastValidBrightness = 50;
+    long long lastProfileMtimeNs = 0;
+    sigData.colorProfile = readLatestColorProfile(colorProfile, &lastProfileMtimeNs);
 
     // Set the signal handler
     struct sigaction sa;
@@ -195,6 +272,9 @@ void watch(aux_t aux, displayBrightness_t *dp, int colorProfile)
 
     // Set initial brightness and color profile
     applyBrightnessAndColorProfile(1, 1);
+    fprintf(stderr, "galaxybook-brightness: initial color profile -> %d\n",
+            sigData.colorProfile);
+    fflush(stderr);
 
 #ifdef USE_UDEV
     // Open the /sys brightness directory in order to check changes
@@ -237,22 +317,34 @@ void watch(aux_t aux, displayBrightness_t *dp, int colorProfile)
             pfd.events = POLLIN;
             pollRet = poll(&pfd, 1, 1000);
         } else {
-            usleep(50000);
-            FILE *bf = fopen(BRIGHTNESS_PATH, "r");
-            if (bf) {
-                char bbuf[32];
-                if (fgets(bbuf, sizeof(bbuf), bf)) {
-                    int cur = (int)strtol(bbuf, NULL, 10);
-                    if (cur != lastSysBrightness) {
-                        if (lastSysBrightness != -1)
-                            brightnessDirty = 1;
-                        lastSysBrightness = cur;
+            usleep(wasScreenOn ? 50000 : 200000);
+            if (wasScreenOn) {
+                FILE *bf = fopen(BRIGHTNESS_PATH, "r");
+                if (bf) {
+                    char bbuf[32];
+                    if (fgets(bbuf, sizeof(bbuf), bf)) {
+                        int cur = (int)strtol(bbuf, NULL, 10);
+                        if (cur != lastSysBrightness) {
+                            if (lastSysBrightness != -1)
+                                brightnessDirty = 1;
+                            lastSysBrightness = cur;
+                        }
                     }
+                    fclose(bf);
                 }
-                fclose(bf);
             }
             loopTick++;
-            if (!brightnessDirty && (loopTick % 20) != 0)
+            if (wasScreenOn && (loopTick % 5) == 0) {
+                long long curMtimeNs = 0;
+                int newProfile = readLatestColorProfile(sigData.colorProfile, &curMtimeNs);
+                if (curMtimeNs > 0 && curMtimeNs != lastProfileMtimeNs) {
+                    lastProfileMtimeNs = curMtimeNs;
+                    sigData.colorProfile = newProfile;
+                    applyColorProfileOnly(0);
+                }
+            }
+            int oneSecTicks = wasScreenOn ? 20 : 5;
+            if (!brightnessDirty && (loopTick % oneSecTicks) != 0)
                 continue;
         }
 
@@ -348,8 +440,11 @@ int main(int argc, char** argv)
     }
 
     // Extract the color profile
-    if (argc == 3)
+    if (argc == 3) {
         colorProfile = strtol(argv[2], (char **)NULL, 10);
+        if (colorProfile < 0 || colorProfile > 6)
+            colorProfile = 3;
+    }
 
     // Check whether the program has to watch for brightness update
     if (!strcmp(argv[1], "watch")) {

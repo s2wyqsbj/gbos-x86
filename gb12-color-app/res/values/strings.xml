@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AMOLED Color</string>
+    <string name="tile_label">AMOLED Color</string>
+    <string name="dialog_title">AMOLED Color Profile</string>
+    <string name="toast_switched">Color profile: %1$s</string>
+    <string name="profile_0_short">Basic (sRGB)</string>
+    <string name="profile_1_short">Cinema (P3)</string>
+    <string name="profile_2_short">Photo (Adobe)</string>
+    <string name="profile_3_short">Adaptive</string>
+    <string name="profile_4_short">Custom 4</string>
+    <string name="profile_5_short">Custom 5</string>
+    <string name="profile_6_short">Custom 6</string>
+    <string name="profile_0_full">0 · Basic (Natural sRGB)</string>
+    <string name="profile_1_full">1 · AMOLED Cinema (DCI-P3)</string>
+    <string name="profile_2_full">2 · AMOLED Photo (Adobe RGB)</string>
+    <string name="profile_3_full">3 · Adaptive (Samsung Default)</string>
+    <string name="profile_4_full">4 · Advanced Curve 4</string>
+    <string name="profile_5_full">5 · Advanced Curve 5</string>
+    <string name="profile_6_full">6 · Advanced Curve 6</string>
+</resources>
