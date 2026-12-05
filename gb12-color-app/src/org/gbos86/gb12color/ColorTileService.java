@@ -36,11 +36,16 @@ public final class ColorTileService extends TileService {
         }
         int profile = ColorStore.getProfile(this);
         String shortLabel = ColorStore.getShortLabel(this, profile);
+        String labelWithMode = getString(R.string.tile_content_desc, shortLabel);
         tile.setState(Tile.STATE_ACTIVE);
-        tile.setLabel(getString(R.string.tile_label));
-        tile.setContentDescription(getString(R.string.tile_content_desc, shortLabel));
+        tile.setLabel(labelWithMode);
+        tile.setContentDescription(labelWithMode);
         try {
-            tile.setSubtitle(shortLabel);
+            tile.setSubtitle(getString(R.string.tile_subtitle_hint));
+        } catch (Throwable ignored) {
+        }
+        try {
+            tile.setStateDescription(shortLabel);
         } catch (Throwable ignored) {
         }
         tile.updateTile();

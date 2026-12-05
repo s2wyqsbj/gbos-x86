@@ -3,6 +3,7 @@
     <string name="app_name">AMOLED Color</string>
     <string name="tile_label">AMOLED Color</string>
     <string name="tile_content_desc">AMOLED Color: %1$s</string>
+    <string name="tile_subtitle_hint">Tap to cycle · Hold for all</string>
     <string name="dialog_title">AMOLED Color Profile</string>
     <string name="toast_switched">Color profile: %1$s</string>
     <string name="profile_0_short">Basic (sRGB)</string>
