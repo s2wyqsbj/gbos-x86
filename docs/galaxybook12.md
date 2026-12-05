@@ -67,12 +67,12 @@
 ### 2.4 早期设备节点补全、型号识别、性能与功耗优化（`usb/hook.sh`、`usb/optimize.sh`）
 在 [usb/hook.sh](../usb/hook.sh) 中按 DMI 门控执行：
 - 自动遍历 `/sys/class/sound/hwC*` 与 `/sys/class/drm_dp_aux/drm_dp_aux*` 用 `mknod` 补全 `/dev/snd/hwC*` 和 `/dev/drm_dp_aux*`（并在需要时软链 `/dev/drm_dp_aux0`），并执行一次 `alc298_init`。
-- 设置 `echo 1 > /sys/devices/system/cpu/intel_pstate/no_turbo`、开启 PCIe ASPM（`powersave`）、SATA ALPM（`min_power`）及 PCI runtime PM，抑制 i5-7200U 瞬时睿频发热与风扇噪音。
+- 设置 `no_turbo=0`、`hwp_dynamic_boost=1`、`max_perf_pct=90`、开启 PCIe ASPM（`powersave`）、SATA ALPM（`min_power`）及 PCI runtime PM，在保留待机低噪的前提下恢复 i5-7200U 交互单核突发响应。
 - 当未在 `gbos.cfg` 手动指定 `DEVICE_MODEL` 时，按 DMI 自动设置设备型号与品牌为 `Samsung Galaxy Book 12` / `samsung` / `Samsung`（保留原 `ro.build.fingerprint` 以确保 Google 服务认证正常）。
 
-在 [usb/optimize.sh](../usb/optimize.sh) 中针对 4 GB 内存及电池设备优化：
+在 [usb/optimize.sh](../usb/optimize.sh) 中针对 4 GB 内存及 Galaxy Book 12 流畅度优化：
 - 当 `MemTotal <= 4800000` kB 时开启 **2 GB 纯内存 `lz4` `zram0`**（`vm.swappiness=100`、`vm.page-cluster=0`，不启用磁盘 writeback），关闭窗口模糊（`disable_window_blurs=1`），并将 `persist.sys.max_cached_processes` 与 `ro.sys.fw.bg_apps_limit` 限制为 `20`（同时静默 `libperfmgr` 8 核日志刷屏）。
-- 仅在软件渲染模式（`ro.gbos.software_rendering=1`）强制 `performance`；对带电池设备默认设为 `balance_power`、开启 `snd_hda_intel` `power_save=1`，并不再全局禁止 USB 自动挂起。
+- 仅在软件渲染模式（`ro.gbos.software_rendering=1`）强制 `performance`；对 Galaxy Book 12 设为 `balance_performance` + `no_turbo=0` + `hwp_dynamic_boost=1` + `max_perf_pct=90`、保持 `snd_hda_intel` `power_save=0`（避免 D3 清零 ALC298 智能功放）、关闭窗口/过渡动画（`window_animation_scale=0`、`transition_animation_scale=0`），并在非 `DEBUG_LOGS=1` 时停止每 5 秒触发全局磁盘 FLUSH 的 `gbos_sync` 与 stage0 `sync` 循环；其他电池设备维持 `balance_power` 与 `power_save=1`。
 
 ### 2.5 镜像打包与安装同步
 - [tools/make_gbos86_image.sh](../tools/make_gbos86_image.sh#L101-L102) 与 [usb/install.sh](../usb/install.sh#L122) 均已加入 `galaxybook12/` 目录打包与内部磁盘安装/更新同步。

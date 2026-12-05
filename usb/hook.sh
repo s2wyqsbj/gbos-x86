@@ -1795,8 +1795,10 @@ if grep -qi 'SAMSUNG' /sys/class/dmi/id/sys_vendor 2>/dev/null; then
         if [ -x "$G/galaxybook12/alc298_init" ]; then
           "$G/galaxybook12/alc298_init" >> "$L/hook.log" 2>&1 || log "hook: galaxybook12 alc298_init failed"
         fi
-        # Keep Galaxy Book 12 cool and quiet (prevent constant EC fan spin from turbo bursts)
-        echo 1 > /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null || true
+        # Allow responsive single-core turbo bursts capped at 90% with HWP dynamic boost
+        echo 0 > /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null || true
+        echo 1 > /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost 2>/dev/null || true
+        echo 90 > /sys/devices/system/cpu/intel_pstate/max_perf_pct 2>/dev/null || true
         # Enable PCIe ASPM, SATA ALPM, and PCI runtime PM to reduce battery drain
         echo powersave > /sys/module/pcie_aspm/parameters/policy 2>/dev/null || true
         for _hp in /sys/class/scsi_host/host*/link_power_management_policy; do
