@@ -72,7 +72,7 @@
 
 在 [usb/optimize.sh](../usb/optimize.sh) 中针对 4 GB 内存及 Galaxy Book 12 流畅度优化：
 - 当 `MemTotal <= 4800000` kB 时开启 **2 GB 纯内存 `lz4` `zram0`**（`vm.swappiness=100`、`vm.page-cluster=0`，不启用磁盘 writeback），关闭窗口模糊（`disable_window_blurs=1`），并将 `persist.sys.max_cached_processes` 与 `ro.sys.fw.bg_apps_limit` 限制为 `20`（同时静默 `libperfmgr` 8 核日志刷屏）。
-- 仅在软件渲染模式（`ro.gbos.software_rendering=1`）强制 `performance`；对 Galaxy Book 12 设为 `balance_performance` + `no_turbo=0` + `hwp_dynamic_boost=1` + `max_perf_pct=90`、保持 `snd_hda_intel` `power_save=0`（避免 D3 清零 ALC298 智能功放）、关闭窗口/过渡动画（`window_animation_scale=0`、`transition_animation_scale=0`），并在非 `DEBUG_LOGS=1` 时停止每 5 秒触发全局磁盘 FLUSH 的 `gbos_sync` 与 stage0 `sync` 循环；其他电池设备维持 `balance_power` 与 `power_save=1`。
+- 仅在软件渲染模式（`ro.gbos.software_rendering=1`）强制 `performance`；对 Galaxy Book 12 设为 `balance_performance` + `no_turbo=0` + `hwp_dynamic_boost=1` + `max_perf_pct=90`、保持 `snd_hda_intel` `power_save=0`（避免 D3 清零 ALC298 智能功放）、关闭窗口/过渡/Animator 动画（`window_animation_scale=0`、`transition_animation_scale=0`、`animator_duration_scale=0`，消除 `DesktopToFullscreenTaskAnimator` 缩放动画卡顿），并在非 `DEBUG_LOGS=1` 时停止每 5 秒触发全局磁盘 FLUSH 的 `gbos_sync` 与 stage0 `sync` 循环；其他电池设备维持 `balance_power` 与 `power_save=1`。
 
 ### 2.5 镜像打包与安装同步
 - [tools/make_gbos86_image.sh](../tools/make_gbos86_image.sh#L101-L102) 与 [usb/install.sh](../usb/install.sh#L122) 均已加入 `galaxybook12/` 目录打包与内部磁盘安装/更新同步。

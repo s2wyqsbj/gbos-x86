@@ -106,10 +106,6 @@ elif [ "$TOTAL_MEM_KB" -le 4800000 ]; then
     settings put global disable_window_blurs 1 2>/dev/null
     cmd window disable-blur 1 2>/dev/null
     setprop persist.sys.sf.disable_blurs 1 2>/dev/null
-    if [ "$IS_GB12" = 1 ]; then
-        settings put global window_animation_scale 0 2>/dev/null
-        settings put global transition_animation_scale 0 2>/dev/null
-    fi
 elif [ "$(getprop persist.gbos.anim_restored)" != 1 ]; then
     # One-time repair for installs that already got the values above written into /data by the 2026-11-04 builds.
     settings put global disable_window_blurs 0 2>/dev/null
@@ -119,6 +115,13 @@ elif [ "$(getprop persist.gbos.anim_restored)" != 1 ]; then
     settings put global transition_animation_scale 1 2>/dev/null
     settings put global animator_duration_scale 1 2>/dev/null
     setprop persist.gbos.anim_restored 1 2>/dev/null
+fi
+if [ "$IS_GB12" = 1 ]; then
+    # DesktopToFullscreenTaskAnimator & EnterDesktopTaskAnimator use ValueAnimator,
+    # which obeys animator_duration_scale rather than transition_animation_scale.
+    settings put global window_animation_scale 0 2>/dev/null
+    settings put global transition_animation_scale 0 2>/dev/null
+    settings put global animator_duration_scale 0 2>/dev/null
 fi
 
 # ==============================================================================
