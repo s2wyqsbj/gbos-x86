@@ -8,5 +8,6 @@ public final class Tile {
     public void setState(int state) {}
     public void setLabel(CharSequence label) {}
     public void setSubtitle(CharSequence subtitle) {}
+    public void setContentDescription(CharSequence contentDescription) {}
     public void updateTile() {}
 }

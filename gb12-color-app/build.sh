@@ -54,8 +54,8 @@ echo "== aapt2 link"
   --java "$OUT/gen" \
   --min-sdk-version 30 \
   --target-sdk-version 35 \
-  --version-code 3 \
-  --version-name 1.2
+  --version-code 4 \
+  --version-name 1.3
 
 JAR_ARG=$(to_tool_path "$JAVAC" "$JAR")
 STUB_OUT_ARG=$(to_tool_path "$JAVAC" "$OUT/stubclasses")

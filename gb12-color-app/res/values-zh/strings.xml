@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">AMOLED 色彩</string>
     <string name="tile_label">AMOLED 色彩</string>
+    <string name="tile_content_desc">AMOLED 色彩：%1$s</string>
     <string name="dialog_title">AMOLED 屏幕色彩配置</string>
     <string name="toast_switched">已切换色彩模式：%1$s</string>
     <string name="profile_0_short">标准 (sRGB)</string>

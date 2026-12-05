@@ -35,10 +35,12 @@ public final class ColorTileService extends TileService {
             return;
         }
         int profile = ColorStore.getProfile(this);
+        String shortLabel = ColorStore.getShortLabel(this, profile);
         tile.setState(Tile.STATE_ACTIVE);
         tile.setLabel(getString(R.string.tile_label));
+        tile.setContentDescription(getString(R.string.tile_content_desc, shortLabel));
         try {
-            tile.setSubtitle(ColorStore.getShortLabel(this, profile));
+            tile.setSubtitle(shortLabel);
         } catch (Throwable ignored) {
         }
         tile.updateTile();
