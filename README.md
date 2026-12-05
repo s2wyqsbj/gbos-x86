@@ -14,6 +14,32 @@ from the internal NVMe/eMMC, reaches the desktop, and runs Play Store apps.
 > GBs and Google's); you rebuild them from Google's official recovery download. gbOS86 is an independent project, not
 > affiliated with or endorsed by Google.
 
+## Samsung Galaxy Book 12 (SM-W720) Fork
+
+This repository ([`s2wyqsbj/gbos-x86`](https://github.com/s2wyqsbj/gbos-x86), default branch `galaxybook12`) is a hardware-adapted fork of `linuxkid473/gbos-x86` targeting the **Samsung Galaxy Book 12 (`SM-W720NTKBXAR`, Intel Core i5-7200U / HD 620 / 4 GB RAM / 2160×1440 AMOLED)**.
+
+- **Detailed Chinese documentation & troubleshooting log:** [`docs/galaxybook12.md`](docs/galaxybook12.md)
+- **Modified GPL v2 drivers changelog:** [`galaxybook12-drivers/CHANGES-gbos86.md`](galaxybook12-drivers/CHANGES-gbos86.md)
+- **AMOLED color profile Quick Settings tile app:** [`gb12-color-app/`](gb12-color-app/)
+
+### What works on Galaxy Book 12
+- **Kernel & Boot:** Kernel `#68` (`6.18.21-gbos-whl`, `MFD_INTEL_LPSS_ACPI=y`, `DRM_DISPLAY_DP_AUX_CHARDEV=y`, `SND_HDA_HWDEP=y`), SATA SSD install & USB live boot, KernelSU built in.
+- **Display, Touch & AMOLED Color:** Synaptics `SYNP1234` I2C-HID touchscreen (`I2C4`/`INT3446`), DP-AUX AMOLED brightness polling (`galaxybook-brightness`), and live hardware AMOLED color profile switching (`Standard sRGB`, `AMOLED Cinema DCI-P3`, `AMOLED Photo Adobe RGB`, `Adaptive`) via the `AMOLED 色彩` Quick Settings tile (`gb12-colorprofile.apk`).
+- **Audio (`ALC298`) with Sleep Recovery:** `alc298_init` + `mixer_paths.xml` + persistent supervisor (`usb/galaxybook12/run-audio.sh`) keeping `snd_hda_intel` `power_save=0` and re-initializing external I2C smart amps (`0x31`/`0x34`) after every `s2idle` resume.
+- **Wireless:** QCA6174A Wi-Fi (`ath10k_pci`) and Bluetooth (`btusb` with [`btusb_qca_rome_evt.sh`](kernel/isa_emu_patch/btusb_qca_rome_evt.sh) fixing the `0xfd57` -> `0x0157` Command Complete opcode truncation).
+- **Cameras & Sensors:** Dual Intel IPU3 cameras (`imx258` front & rear via [`kernel/ipu3-loopback.c`](kernel/ipu3-loopback.c) + `v4l2loopback` `/dev/video64`–`65`) and native Android Sensors 2.1 sub-HAL ([`sensors/trogdor/`](sensors/trogdor/)) for `lis2hh12` auto-rotation and `bh1730_samsung` adaptive brightness.
+- **4 GB RAM & UI Smoothness Tuning:** 2 GB RAM-only `lz4` `zram0`, `no_turbo=0` + `hwp_dynamic_boost=1` + `balance_performance` EPP, `disable_window_blurs=1`, disabling 5 s global `sync` loops (when `DEBUG_LOGS!=1`), and setting `window`/`transition`/`animator_duration_scale=0` to eliminate `DesktopToFullscreenTaskAnimator` `ValueAnimator` fullscreen stutter (`usb/optimize.sh`, `usb/hook.sh`).
+
+### Known hardware limits & notes
+- **Video decode in browser:** Intel HD 620 hardware-accelerates AVC, VP9, and HEVC via VA-API (`c2.cros-codecs.vaapi.*.decoder`), whereas AV1 falls back to CPU (`dav1d`). Install an extension such as `enhanced-h264ify` to block AV1 on YouTube for smooth playback.
+- **Wacom S Pen (`WCOM0027`):** `I2C1` power/reset GPIOs come up cleanly, but `PEN_IRQ` stays low with 0 I2C ACKs on the tested `SM-W720NTKBXAR` unit (hardware absent/unpopulated).
+- **Keyboard cover Hall lid switch:** No ACPI `LID0` state change or GPE10 event fires on cover close on the tested unit (`bh1730` lux drops to `0`, `LID0` remains `open`).
+
+```sh
+git clone https://github.com/s2wyqsbj/gbos-x86 && cd gbos-x86
+./build.sh
+```
+
 ## Try it: build and flash in 3 steps
 
 You need macOS or Linux with **docker** (running), **python3**, curl and about **35 GB** of free disk. Nothing from Google is
@@ -169,6 +195,7 @@ Reports from people who booted the stick (updated 2026-11-18). A row says what w
 | Laptop | CPU | Result | Works | Does not work / notes |
 |---|---|---|---|---|
 | Dell Latitude 5300 | Core i5-8365U, 16 GB | **Works** | Everything tested: Wi-Fi, Bluetooth, sound, touchpad, brightness, battery, install | Suspend. The maintainer's machine |
+| Samsung Galaxy Book 12 (`SM-W720NTKBXAR`) | Core i5-7200U, 4 GB | **Works** | Wi-Fi, Bluetooth (`0x0157` fix), touchscreen, AMOLED DP-AUX brightness & color profile QS tile, ALC298 speakers/jack + `s2idle` audio recovery, IPU3 dual cameras, LIS2HH12 auto-rotate & BH1730 ALS (`Sensors 2.1`), SATA SSD install | Tested unit lacks Wacom S Pen `0x09` ACK and Hall lid-close events; block AV1 in browser (`enhanced-h264ify`) to keep HD 620 VA-API decode. See [`docs/galaxybook12.md`](docs/galaxybook12.md) |
 | Acer Aspire Lite AL15-52 | Core i5-1235U, 8 GB | **Works** | Wi-Fi, display, touchpad, keyboard, sound, brightness, camera, Bluetooth, SD card | Needed two firmware fixes (Realtek Wi-Fi; Intel AX201 Bluetooth name `ibt-0040-1050.sfi`), both in firmware v34+. Older sticks need a rebuild or an Update from a fresh stick |
 | Lenovo ThinkPad T470 | Intel 7th gen | **Works** | Reported as working with no setup | Short report |
 | Intel NUC8BEH (mini PC) | Core i3-8109U, 8 GB | **Works** | Wi-Fi, Bluetooth, display and brightness (external monitor), keyboard (external), USB ports, install to the SATA M.2 SSD | Sound not tested. First tried live on kernel #32; the installer gained SATA support afterwards and the reporter has now installed to the SSD |
@@ -328,6 +355,12 @@ driver inside Google's userspace under QEMU.
 | `tools/` | image extraction (`lp_extract.py`), ISA scanner (`isa_scan.py`), binary patchers, and the new-build porting tools (`port_build.sh`, `check_new_build.sh`, see [`porting.md`](porting.md)) |
 | `lapis/BUILD` | the Google build this repo is ported to (id, version, download URL) |
 | `lapis/` | download script, ISA scan results, QEMU userspace harness |
+| `docs/galaxybook12.md` | Samsung Galaxy Book 12 (`SM-W720`) hardware bring-up, troubleshooting log & image output metadata |
+| `usb/galaxybook12/` | Galaxy Book 12 kernel modules (`kmod/`), `alc298_init`, `run-audio.sh`, `galaxybook-brightness`, `run-brightness.sh`, `gb12-colorprofile.apk`, `install-color-app.sh`, `galaxybook12-camera.sh`, `ipu3-loopback`, Sensors 2.1 sub-HAL |
+| `usb/optimize.sh` | memory (`zram0`), CPU/HWP EPP, audio runtime PM, window blur/animation scales & background-app tuning (including Galaxy Book 12 smoothness & `no-5s-sync` profile) |
+| `galaxybook12-drivers/` | GPL v2 Galaxy Book 12 kernel/userspace driver sources adapted for `gbOS86` ([`CHANGES-gbos86.md`](galaxybook12-drivers/CHANGES-gbos86.md)) |
+| `gb12-color-app/` | dependency-free Android source for `org.gbos86.gb12color` (`AMOLED 色彩` QS tile & 0–6 picker) |
+| `kernel/ipu3-loopback.c`, `kernel/isa_emu_patch/btusb_qca_rome_evt.sh` | IPU3 10-bit Bayer -> YUYV `v4l2loopback` bridge and QCA6174A `0x0157` -> `0xfd57` Command Complete quirk |
 
 ## Using it
 

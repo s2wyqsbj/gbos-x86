@@ -7,7 +7,7 @@
 - **基础系统工程**：[linuxkid473/gbos-x86](https://github.com/linuxkid473/gbos-x86)（`gbOS86` x86_64 Android Desktop 引导、内核补丁框架与镜像构建工具链）
 - **Galaxy Book 12 Linux 原始驱动源码**：[francescomosca/galaxybook12-w720-linux-drivers](https://github.com/francescomosca/galaxybook12-w720-linux-drivers)（GNU GPL v2；修改后的完整对应源码与变更记录见 [galaxybook12-drivers/](../galaxybook12-drivers/)，[linux/](../linux/) 目录保留了原始参考压缩包与速查手册）
 - **开源协议与专有文件边界**：
-  - [galaxybook12-drivers/](../galaxybook12-drivers/)、[usb/galaxybook12/](../usb/galaxybook12/)、[kernel/ipu3-loopback.c](../kernel/ipu3-loopback.c)、[kernel/isa_emu_patch/btusb_qca_rome_evt.sh](../kernel/isa_emu_patch/btusb_qca_rome_evt.sh)、`usb/kmod/btusb.ko` 及 `usb/out/BOOTX64.EFI` 均遵循 **GNU GPL v2**，对应源码与补丁已完整随仓库公开。
+  - [galaxybook12-drivers/](../galaxybook12-drivers/)、[gb12-color-app/](../gb12-color-app/)、[usb/galaxybook12/](../usb/galaxybook12/)、[usb/optimize.sh](../usb/optimize.sh)、[kernel/ipu3-loopback.c](../kernel/ipu3-loopback.c)、[kernel/isa_emu_patch/btusb_qca_rome_evt.sh](../kernel/isa_emu_patch/btusb_qca_rome_evt.sh)、`usb/kmod/btusb.ko` 及 `usb/out/BOOTX64.EFI` 均遵循 **GNU GPL v2**，对应源码与补丁已完整随仓库公开。
   - [linux/](../linux/) 仅包含上游开源仓库 [francescomosca/galaxybook12-w720-linux-drivers](https://github.com/francescomosca/galaxybook12-w720-linux-drivers) 的 GPL-2.0 驱动源码与脚本，不包含任何三星专有 Windows 驱动或固件。
   - Google 官方 OS 镜像（`dist/*.img`、`lapis/parts/*.img`）已通过 `.gitignore` 严格排除，不会上传至 Git 仓库；上游 `linuxkid473/gbos-x86` 自带且构建必需的 `usb/patched/` 与 `usb/libkm_compat.so` 仍受上游 [README.md](../README.md) 中的 Google 专有条款声明约束，本分支未新增任何 Google 专有文件，亦与 Google 或 Samsung 无官方关联。
 
@@ -85,14 +85,28 @@
 2. **亮度调节滞后根因**：`dmesg` 显示 `gbos_gb12_brightness` 每 5 秒以状态 `0` 退出并被 `init` 重启，原因是 `F_NOTIFY` 失败。改为 50 ms 轮询后现场测试进程常驻正常。
 3. **无声音根因**：`#64` 缺少 `SND_HDA_HWDEP` 导致缺少 `/dev/snd/hwC0D0`；升级到 `#66` 后，`/proc/asound/card0/codec#0` 显示 `Node 0x02` (`Master Playback Volume`) 为 `[0x00 0x00]`（-63.5 dB 静音）。更新 `alc298_init` 与 `mixer_paths.xml` 后现场实测 `Node 0x02` 变为 `[0x7f 0x7f]`。
 4. **蓝牙无法开启根因**：QCA6174A（`0cf3:e300`，`btusb` `BTUSB_QCA_ROME`）固件虽已加载 `qca/rampatch_usb_00000302.bin` 与 `qca/nvm_usb_00000302.bin`，但 Google `android.hardware.bluetooth-service.desktop` 发送厂商指令 `0xfd57` (`64855`) 时，固件在 Command Complete (`0x0e`) 事件中将 opcode 截断返回为 `0x0157` (`343`)（status `0x12`），导致 HAL 报 `Opcode of pending command (not inserted) is Other(64855), but received Other(343)` 并向 Fluoride 发送 `Hardware Error Event with code 0x35` 触发 `SIGABRT`。新增 [kernel/isa_emu_patch/btusb_qca_rome_evt.sh](../kernel/isa_emu_patch/btusb_qca_rome_evt.sh) 并集成进 [kernel/build_kernel.sh](../kernel/build_kernel.sh)（内核 `#68`），在 `btusb_recv_evt_qca_rome()` 中将 `0x0157` 的 Command Complete 高字节由 `0x01` 修正为 `0xfd`；实机通过无线 ADB 热替换 `btusb` 验证后，`dumpsys bluetooth_manager` 恢复为 `State: ON`。
+5. **休眠/空闲后 ALC298 无声根因**：`snd_hda_intel` 开启 `power_save=1` 进入 D3 以及 `s2idle` 待机唤醒后，外置 I2C 智能功放（`0x31`/`0x34`）与 `Node 0x02`（恢复 `[0x00 0x00]`）、`Node 0x1a`（恢复 `0x00: VREF_HIZ`）状态丢失，而旧版 `gbos_gb12_audio` 为 `oneshot` 服务不会重初始化。已在 [usb/optimize.sh](../usb/optimize.sh) 中为 Galaxy Book 12 保持 `power_save=0`，并改由常驻守护脚本 [usb/galaxybook12/run-audio.sh](../usb/galaxybook12/run-audio.sh) 监听 `/sys/power/suspend_stats/success` 在每次 `s2idle` 唤醒后自动重跑 `alc298_init`。
+6. **AMOLED 硬件色彩切换与 Android 17 快捷设置陷阱**：Android 17 SystemUI 会忽略直接修改 `settings put secure sysui_qs_tiles` 的写法，必须由 [usb/galaxybook12/install-color-app.sh](../usb/galaxybook12/install-color-app.sh) 通过 `cmd statusbar add-tile` 动态注册；点击磁贴弹出 Toast 提示需在 `AndroidManifest.xml` 声明并自动授予 `POST_NOTIFICATIONS`（`pm grant` + `appops set POST_NOTIFICATION allow`）；同时 Android 17 Compose 快捷设置磁贴的悬浮提示读取 `Tile.setLabel()`（v1.4，见 [gb12-color-app/](../gb12-color-app/)）。
+7. **YouTube 播放卡顿、5 秒全局 `sync` I/O 瓶颈与 HWP 调优**：实测 Chrome 播放 AV1 视频时使用 4 线程 `dav1d-worker` 软解（CPU 约 `177%`），而 HD 620 对 AVC/VP9/HEVC 的 VA-API 硬解（`c2.cros-codecs.vaapi.*.decoder`）仅约 `4%` CPU（建议在浏览器启用 `enhanced-h264ify` 等插件屏蔽 AV1）；同时排查出 `gbos_sync` 与 stage0 的每 5 秒全局 `sync` 循环会在 3 秒内产生 `8` 次 SSD `CACHE FLUSH`（IO PSI `some 11.08% / full 6.23%`），叠加 `no_turbo=1` + `balance_power` 压低交互响应。在 [usb/optimize.sh](../usb/optimize.sh) 与 [usb/hook.sh](../usb/hook.sh) 中关闭非 `DEBUG_LOGS=1` 下的 5 秒 `sync` 循环并启用 `no_turbo=0` / `hwp_dynamic_boost=1` / `max_perf_pct=90` / `balance_performance` 后，实测 3 秒 `FLUSH` 降为 `2` 次，IO PSI 降至 `6.87%`，`NexusLauncher` 99p 帧时由 `97 ms` 降至 `53 ms`，`SystemUI` 99p 帧时由 `150 ms` 降至 `65 ms`。
+8. **YouTube 全屏/退全屏缩放动画卡顿根因**：即便关闭窗口与过渡缩放，从自由窗口切换全屏（`1555x1036 <-> 2160x1440`）仍消耗约 `193–206 ms`。检查 `SystemUITitan.apk`（`classes3.dex`）字节码确认 `DesktopToFullscreenTaskAnimator` 与 `EnterDesktopTaskAnimator` 使用 `android.animation.ValueAnimator` 驱动窗口缩放边界，受 `animator_duration_scale`（默认 `0.5`）而非 `transition_animation_scale` 控制。在 [usb/optimize.sh](../usb/optimize.sh) 为 Galaxy Book 12 持久化设置三项动画缩放均为 `0` 后，实测 `sent -> finished` 由 `206 ms` 降至 `28–29 ms`，Chrome 全屏 99p 帧时由 `300 ms` 降至 `69 ms`。
+9. **Wacom 手写笔与键盘盖合盖休眠实机排查**：针对 `WCOM0027:00` 通过 `DSDT`（`\_SB_.PCI0.I2C1.PEN1`）与临时内核诊断模块实测确认，`PEN_PWR`（`GPP_C4`）与 `PEN_RST`（`GPP_D14`）已上电拉高、`I2C1` 时序寄存器配置正常，但 `PEN_IRQ`（`GPP_D23`）始终为低且 `0x09`（含 `0x03..0x77` 全总线扫描）均返回 `-EREMOTEIO`，证实测试机无手写笔硬件；合盖实测 `bh1730` 光感已降至 `0 lux`，但 `/proc/acpi/button/lid/LID0/state` 始终保持 `open` 且 `gpe10=0`，测试机/键盘盖未产生硬件霍尔合盖信号。
 
 ---
 
-## 4. 已知未完事项（Android HAL 层）
+## 4. 硬件支持状态总览与已知边界
 
-以下功能已完成内核态驱动加载，Android HAL 层适配进展如下：
-1. **相机（已通过 `v4l2loopback` 桥接完成）**：已新增 [kernel/ipu3-loopback.c](../kernel/ipu3-loopback.c) 与 [usb/galaxybook12/galaxybook12-camera.sh](../usb/galaxybook12/galaxybook12-camera.sh)，将后置 `imx258 2-001a`（`1048x780`）与前置 `imx258 5-0037`（`2592x1944`）通过 IPU3 10-bit 解包与去马赛克转为 `1280x720` YUYV，经 `/dev/video64`、`/dev/video65` 暴露给 Android USB Camera HAL（实机 `dumpsys media.camera` 已识别 `Number of camera devices: 2`，支持 `CID_READERS` 按需启停，并以常驻守护进程防止 `init` `SIGKILL`）。
-2. **重力自动旋转与自动亮度（已实现原生 Android Sensors 2.1 sub-HAL，需重编/刷入镜像开机加载）**：扩展 [sensors/trogdor/](../sensors/trogdor/) 新增 `PollingAccelSensor`（适配无硬件 IIO trigger 的 `lis2hh12`，按 `61-sensor-galaxybook12.hwdb` 映射坐标）与 `bh1730_samsung`（`in_illuminance_input`）支持，编出 [usb/galaxybook12/android.hardware.sensors@2.1-trogdor-subhal.so](../usb/galaxybook12/android.hardware.sensors@2.1-trogdor-subhal.so)，并在 [usb/sensor_vendor_overlay.sh](../usb/sensor_vendor_overlay.sh) 与 [usb/hook.sh](../usb/hook.sh) 中按 DMI 自动挂载 sub-HAL 与自动旋转/自动亮度 RRO overlay；实机 `android.hardware.sensors-service.multihal` 已验证成功加载并枚举 `lis2hh12` 与 `bh1730_samsung`（`SensorService` 与 RRO overlay 需刷机重启生效）。
+| 子系统 / 功能 | 状态 | 说明与对应实现 |
+|---|---|---|
+| 触摸屏（`SYNP1234`） | **已适配并验证** | 内核 `#68` 内置 `MFD_INTEL_LPSS_ACPI=y`（`I2C4` / `INT3446`） |
+| AMOLED 亮度与硬件色彩切换 | **已适配并验证** | DP-AUX 50 ms 轮询调光（`galaxybook-brightness`）+ `AMOLED 色彩` 快捷设置磁贴（[gb12-color-app/](../gb12-color-app/)） |
+| 音频（ALC298 扬声器/耳机）与 `s2idle` 恢复 | **已适配并验证** | `alc298_init` + `mixer_paths.xml` + `run-audio.sh` 常驻与 `power_save=0` |
+| Wi-Fi 与蓝牙（QCA6174A） | **已适配并验证** | `ath10k_pci` + `btusb` `0x0157` -> `0xfd57` 修复（[btusb_qca_rome_evt.sh](../kernel/isa_emu_patch/btusb_qca_rome_evt.sh)） |
+| 前后双摄（IPU3 + IMX258 / IMX241） | **已适配并验证** | [kernel/ipu3-loopback.c](../kernel/ipu3-loopback.c) + [usb/galaxybook12/galaxybook12-camera.sh](../usb/galaxybook12/galaxybook12-camera.sh)（`/dev/video64`、`/dev/video65`，`CID_READERS` 按需启停） |
+| 重力自动旋转与自动亮度 | **已适配并验证** | [sensors/trogdor/](../sensors/trogdor/) `Sensors 2.1` sub-HAL（`lis2hh12` + `bh1730_samsung`）+ RRO overlay（[usb/sensor_vendor_overlay.sh](../usb/sensor_vendor_overlay.sh)）；需刷入新版镜像并在完整开机流程中挂载生效 |
+| 4 GB 内存、HWP 与动画流畅度调优 | **已适配并验证** | [usb/optimize.sh](../usb/optimize.sh)：2 GB `lz4` `zram0`、`balance_performance` + `no_turbo=0`、`disable_window_blurs=1`、非调试态停用 5 s `sync`、三项动画缩放 `=0` |
+| 浏览器视频硬件解码 | **使用说明** | Intel HD 620 通过 VA-API 硬解 AVC/VP9/HEVC（`c2.cros-codecs.vaapi`）；建议浏览器安装 `enhanced-h264ify` 等扩展禁用 AV1，避免回退 CPU 软解 |
+| Wacom 手写笔（`WCOM0027`）与合盖休眠 | **硬件受限** | 已在实机验证 `I2C1` `0x09` 无应答（未装手写笔硬件）及合盖无 `LID0`/GPE10 硬件事件 |
+| Trusty / Google 端侧 AI 与密钥认证 | **平台限制** | 无 Google GSC/Trusty 硬件环境，Magic Pointer / AICore 等强依赖硬件密钥证明的服务不可用（`soft_gk` 与 `libkm_compat.so` 替代登录/锁屏） |
 
 ---
 
@@ -100,3 +114,4 @@
 
 - 镜像文件：`dist/gbOS86-20261205.img`（`6,712,983,552` 字节）
 - SHA-256：`c875601f308c3e89f8e54b330aa6544ba2c92a2da81e4e06d2013583f057fafd`
+- 写入工具：`balenaEtcher`、`Rufus` 或 `sudo dd if=dist/gbOS86-20261205.img of=/dev/rdiskN bs=4m`；已有内置磁盘安装的用户从 U 盘启动后选择 **2 → 1 (Update)** 即可保留应用与数据升级。
