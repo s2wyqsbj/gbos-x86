@@ -2,8 +2,11 @@ package org.gbos86.gb12color;
 
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
+import android.widget.Toast;
 
 public final class ColorTileService extends TileService {
+    private Toast activeToast;
+
     @Override
     public void onStartListening() {
         refreshTile();
@@ -15,6 +18,15 @@ public final class ColorTileService extends TileService {
         int next = ColorStore.cyclePrimary(cur);
         ColorStore.setProfile(this, next);
         refreshTile();
+        if (activeToast != null) {
+            activeToast.cancel();
+        }
+        activeToast = Toast.makeText(
+            getApplicationContext(),
+            getString(R.string.toast_switched, ColorStore.getShortLabel(this, next)),
+            Toast.LENGTH_SHORT
+        );
+        activeToast.show();
     }
 
     private void refreshTile() {

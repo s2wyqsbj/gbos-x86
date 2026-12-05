@@ -35,6 +35,8 @@ fi
 for _u in 0 10; do
   [ -d "/data/user_de/$_u" ] || continue
   pm path --user "$_u" "$PKG" >/dev/null 2>&1 || pm install-existing --user "$_u" "$PKG" >/dev/null 2>&1 || true
+  pm grant --user "$_u" "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
+  appops set --user "$_u" "$PKG" POST_NOTIFICATION allow >/dev/null 2>&1 || true
 done
 
 if [ ! -f "$QS_MARK" ]; then
