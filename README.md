@@ -23,7 +23,7 @@ This repository ([`s2wyqsbj/gbos-x86`](https://github.com/s2wyqsbj/gbos-x86), de
 - **AMOLED color profile Quick Settings tile app:** [`gb12-color-app/`](gb12-color-app/)
 
 ### What works on Galaxy Book 12
-- **Kernel & Boot:** Kernel `#68` (`6.18.21-gbos-whl`, `MFD_INTEL_LPSS_ACPI=y`, `DRM_DISPLAY_DP_AUX_CHARDEV=y`, `SND_HDA_HWDEP=y`), SATA SSD install & USB live boot, KernelSU built in.
+- **Kernel & Boot:** Kernel `#68` (`6.18.21-gbos-whl`, `MFD_INTEL_LPSS_ACPI=y`, `DRM_DISPLAY_DP_AUX_CHARDEV=y`, `SND_HDA_HWDEP=y`), SATA SSD install & USB live boot, KernelSU built in, and `s2idle` single-press power-button wake via `intel-vbtn` ([`intel_vbtn_android_wake.sh`](kernel/isa_emu_patch/intel_vbtn_android_wake.sh)).
 - **Display, Touch & AMOLED Color:** Synaptics `SYNP1234` I2C-HID touchscreen (`I2C4`/`INT3446`), DP-AUX AMOLED brightness polling (`galaxybook-brightness`), and live hardware AMOLED color profile switching (`Standard sRGB`, `AMOLED Cinema DCI-P3`, `AMOLED Photo Adobe RGB`, `Adaptive`) via the `AMOLED 色彩` Quick Settings tile (`gb12-colorprofile.apk`).
 - **Audio (`ALC298`) with Sleep Recovery:** `alc298_init` + `mixer_paths.xml` + persistent supervisor (`usb/galaxybook12/run-audio.sh`) keeping `snd_hda_intel` `power_save=0` and re-initializing external I2C smart amps (`0x31`/`0x34`) after every `s2idle` resume.
 - **Wireless:** QCA6174A Wi-Fi (`ath10k_pci`) and Bluetooth (`btusb` with [`btusb_qca_rome_evt.sh`](kernel/isa_emu_patch/btusb_qca_rome_evt.sh) fixing the `0xfd57` -> `0x0157` Command Complete opcode truncation).
@@ -195,7 +195,7 @@ Reports from people who booted the stick (updated 2026-11-18). A row says what w
 | Laptop | CPU | Result | Works | Does not work / notes |
 |---|---|---|---|---|
 | Dell Latitude 5300 | Core i5-8365U, 16 GB | **Works** | Everything tested: Wi-Fi, Bluetooth, sound, touchpad, brightness, battery, install | Suspend. The maintainer's machine |
-| Samsung Galaxy Book 12 (`SM-W720NTKBXAR`) | Core i5-7200U, 4 GB | **Works** | Wi-Fi, Bluetooth (`0x0157` fix), touchscreen, AMOLED DP-AUX brightness & color profile QS tile, ALC298 speakers/jack + `s2idle` audio recovery, IPU3 dual cameras, LIS2HH12 auto-rotate & BH1730 ALS (`Sensors 2.1`), SATA SSD install | Tested unit lacks Wacom S Pen `0x09` ACK and Hall lid-close events; block AV1 in browser (`enhanced-h264ify`) to keep HD 620 VA-API decode. See [`docs/galaxybook12.md`](docs/galaxybook12.md) |
+| Samsung Galaxy Book 12 (`SM-W720NTKBXAR`) | Core i5-7200U, 4 GB | **Works** | Wi-Fi, Bluetooth (`0x0157` fix), touchscreen, AMOLED DP-AUX brightness & color profile QS tile, ALC298 speakers/jack + `s2idle` audio recovery, `s2idle` power-button wake, IPU3 dual cameras, LIS2HH12 auto-rotate & BH1730 ALS (`Sensors 2.1`), SATA SSD install | Tested unit lacks Wacom S Pen `0x09` ACK and Hall lid-close events; block AV1 in browser (`enhanced-h264ify`) to keep HD 620 VA-API decode. See [`docs/galaxybook12.md`](docs/galaxybook12.md) |
 | Acer Aspire Lite AL15-52 | Core i5-1235U, 8 GB | **Works** | Wi-Fi, display, touchpad, keyboard, sound, brightness, camera, Bluetooth, SD card | Needed two firmware fixes (Realtek Wi-Fi; Intel AX201 Bluetooth name `ibt-0040-1050.sfi`), both in firmware v34+. Older sticks need a rebuild or an Update from a fresh stick |
 | Lenovo ThinkPad T470 | Intel 7th gen | **Works** | Reported as working with no setup | Short report |
 | Intel NUC8BEH (mini PC) | Core i3-8109U, 8 GB | **Works** | Wi-Fi, Bluetooth, display and brightness (external monitor), keyboard (external), USB ports, install to the SATA M.2 SSD | Sound not tested. First tried live on kernel #32; the installer gained SATA support afterwards and the reporter has now installed to the SSD |
@@ -360,7 +360,7 @@ driver inside Google's userspace under QEMU.
 | `usb/optimize.sh` | memory (`zram0`), CPU/HWP EPP, audio runtime PM, window blur/animation scales & background-app tuning (including Galaxy Book 12 smoothness & `no-5s-sync` profile) |
 | `galaxybook12-drivers/` | GPL v2 Galaxy Book 12 kernel/userspace driver sources adapted for `gbOS86` ([`CHANGES-gbos86.md`](galaxybook12-drivers/CHANGES-gbos86.md)) |
 | `gb12-color-app/` | dependency-free Android source for `org.gbos86.gb12color` (`AMOLED 色彩` QS tile & 0–6 picker) |
-| `kernel/ipu3-loopback.c`, `kernel/isa_emu_patch/btusb_qca_rome_evt.sh` | IPU3 10-bit Bayer -> YUYV `v4l2loopback` bridge and QCA6174A `0x0157` -> `0xfd57` Command Complete quirk |
+| `kernel/ipu3-loopback.c`, `kernel/isa_emu_patch/btusb_qca_rome_evt.sh`, `kernel/isa_emu_patch/intel_vbtn_android_wake.sh` | IPU3 10-bit Bayer -> YUYV `v4l2loopback` bridge, QCA6174A `0x0157` -> `0xfd57` Command Complete quirk, and `intel-vbtn` `s2idle` `KEY_POWER` wake fix |
 
 ## Using it
 

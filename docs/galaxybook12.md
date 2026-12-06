@@ -7,7 +7,7 @@
 - **基础系统工程**：[linuxkid473/gbos-x86](https://github.com/linuxkid473/gbos-x86)（`gbOS86` x86_64 Android Desktop 引导、内核补丁框架与镜像构建工具链）
 - **Galaxy Book 12 Linux 原始驱动源码**：[francescomosca/galaxybook12-w720-linux-drivers](https://github.com/francescomosca/galaxybook12-w720-linux-drivers)（GNU GPL v2；修改后的完整对应源码与变更记录见 [galaxybook12-drivers/](../galaxybook12-drivers/)，[linux/](../linux/) 目录保留了原始参考压缩包与速查手册）
 - **开源协议与专有文件边界**：
-  - [galaxybook12-drivers/](../galaxybook12-drivers/)、[gb12-color-app/](../gb12-color-app/)、[usb/galaxybook12/](../usb/galaxybook12/)、[usb/optimize.sh](../usb/optimize.sh)、[kernel/ipu3-loopback.c](../kernel/ipu3-loopback.c)、[kernel/isa_emu_patch/btusb_qca_rome_evt.sh](../kernel/isa_emu_patch/btusb_qca_rome_evt.sh)、`usb/kmod/btusb.ko` 及 `usb/out/BOOTX64.EFI` 均遵循 **GNU GPL v2**，对应源码与补丁已完整随仓库公开。
+  - [galaxybook12-drivers/](../galaxybook12-drivers/)、[gb12-color-app/](../gb12-color-app/)、[usb/galaxybook12/](../usb/galaxybook12/)、[usb/optimize.sh](../usb/optimize.sh)、[kernel/ipu3-loopback.c](../kernel/ipu3-loopback.c)、[kernel/isa_emu_patch/btusb_qca_rome_evt.sh](../kernel/isa_emu_patch/btusb_qca_rome_evt.sh)、[kernel/isa_emu_patch/intel_vbtn_android_wake.sh](../kernel/isa_emu_patch/intel_vbtn_android_wake.sh)、`usb/kmod/btusb.ko`、`usb/galaxybook12/kmod/intel-vbtn.ko` 及 `usb/out/BOOTX64.EFI` 均遵循 **GNU GPL v2**，对应源码与补丁已完整随仓库公开。
   - [linux/](../linux/) 仅包含上游开源仓库 [francescomosca/galaxybook12-w720-linux-drivers](https://github.com/francescomosca/galaxybook12-w720-linux-drivers) 的 GPL-2.0 驱动源码与脚本，不包含任何三星专有 Windows 驱动或固件。
   - Google 官方 OS 镜像（`dist/*.img`、`lapis/parts/*.img`）已通过 `.gitignore` 严格排除，不会上传至 Git 仓库；上游 `linuxkid473/gbos-x86` 自带且构建必需的 `usb/patched/` 与 `usb/libkm_compat.so` 仍受上游 [README.md](../README.md) 中的 Google 专有条款声明约束，本分支未新增任何 Google 专有文件，亦与 Google 或 Samsung 无官方关联。
 
@@ -37,7 +37,7 @@
 ## 2. 集成内容与仓库修改清单
 
 ### 2.1 内核配置与重编（`kernel/configure_whl.py`、`kernel/build_kernel.sh`）
-在 [kernel/configure_whl.py](../kernel/configure_whl.py#L38-L48) 的 `OVERRIDES` 中启用了以下选项，并基于 `gbos-ksrc`（`android17-6.18` + `clang-r584948b`）重编内核（`#68`，`6.18.21-gbos-whl`）及完整模块树（484 个模块）；同时在 [kernel/build_kernel.sh](../kernel/build_kernel.sh) 中集成 [kernel/isa_emu_patch/btusb_qca_rome_evt.sh](../kernel/isa_emu_patch/btusb_qca_rome_evt.sh) 以修复 QCA6174A 蓝牙 `0x0157` 事件截断问题：
+在 [kernel/configure_whl.py](../kernel/configure_whl.py#L38-L48) 的 `OVERRIDES` 中启用了以下选项，并基于 `gbos-ksrc`（`android17-6.18` + `clang-r584948b`）重编内核（`#68`，`6.18.21-gbos-whl`）及完整模块树（484 个模块）；同时在 [kernel/build_kernel.sh](../kernel/build_kernel.sh) 中集成 [kernel/isa_emu_patch/btusb_qca_rome_evt.sh](../kernel/isa_emu_patch/btusb_qca_rome_evt.sh) 与 [kernel/isa_emu_patch/intel_vbtn_android_wake.sh](../kernel/isa_emu_patch/intel_vbtn_android_wake.sh)，分别修复 QCA6174A 蓝牙 `0x0157` 事件截断及 `s2idle` 下 `INT33D6` 电源键唤醒吞键问题：
 
 - `MFD_INTEL_LPSS_ACPI=y`：启用 ACPI 模式 Intel LPSS I2C 控制器（`INT3446` / `INT3447`），使触摸屏 `SYNP1234` 与光线传感器 `SAM0204` 能够被枚举。
 - `DRM_DISPLAY_DP_AUX_CHARDEV=y`：暴露 `/dev/drm_dp_aux0` 字符设备供 AMOLED 调光使用。
@@ -50,6 +50,7 @@
 
 - `st_accel_samsung.ko`（ACPI `SAM0201` 加速度计）
 - `bh1730_samsung.ko`（ACPI `SAM0204` 环境光传感器）
+- `intel-vbtn.ko`（`INT33D6` 电源键模块，集成 [intel_vbtn_android_wake.sh](../kernel/isa_emu_patch/intel_vbtn_android_wake.sh) 补丁并在 [usb/hwdetect.sh](../usb/hwdetect.sh#L638-L641) 冷插拔前优先加载）
 - `ipu-bridge.ko`、`intel_skl_int3472_common.ko`、`intel_skl_int3472_discrete.ko`、`ipu3-cio2.ko`、`dw9807-vcm.ko`、`imx258.ko`、`imx241.ko`（IPU3 双摄模块；对 `ipu-bridge.c` 与 `int3472-mod/discrete.c` 做了 6.18 `kzalloc` / `struct_size` 与 `INT3472_GPIO_TYPE_DOVDD` 兼容性适配）
 
 ### 2.3 用户态静态工具（`usb/galaxybook12/`）
@@ -90,6 +91,7 @@
 7. **YouTube 播放卡顿、5 秒全局 `sync` I/O 瓶颈与 HWP 调优**：实测 Chrome 播放 AV1 视频时使用 4 线程 `dav1d-worker` 软解（CPU 约 `177%`），而 HD 620 对 AVC/VP9/HEVC 的 VA-API 硬解（`c2.cros-codecs.vaapi.*.decoder`）仅约 `4%` CPU（建议在浏览器启用 `enhanced-h264ify` 等插件屏蔽 AV1）；同时排查出 `gbos_sync` 与 stage0 的每 5 秒全局 `sync` 循环会在 3 秒内产生 `8` 次 SSD `CACHE FLUSH`（IO PSI `some 11.08% / full 6.23%`），叠加 `no_turbo=1` + `balance_power` 压低交互响应。在 [usb/optimize.sh](../usb/optimize.sh) 与 [usb/hook.sh](../usb/hook.sh) 中关闭非 `DEBUG_LOGS=1` 下的 5 秒 `sync` 循环并启用 `no_turbo=0` / `hwp_dynamic_boost=1` / `max_perf_pct=90` / `balance_performance` 后，实测 3 秒 `FLUSH` 降为 `2` 次，IO PSI 降至 `6.87%`，`NexusLauncher` 99p 帧时由 `97 ms` 降至 `53 ms`，`SystemUI` 99p 帧时由 `150 ms` 降至 `65 ms`。
 8. **YouTube 全屏/退全屏缩放动画卡顿根因**：即便关闭窗口与过渡缩放，从自由窗口切换全屏（`1555x1036 <-> 2160x1440`）仍消耗约 `193–206 ms`。检查 `SystemUITitan.apk`（`classes3.dex`）字节码确认 `DesktopToFullscreenTaskAnimator` 与 `EnterDesktopTaskAnimator` 使用 `android.animation.ValueAnimator` 驱动窗口缩放边界，受 `animator_duration_scale`（默认 `0.5`）而非 `transition_animation_scale` 控制。在 [usb/optimize.sh](../usb/optimize.sh) 为 Galaxy Book 12 持久化设置三项动画缩放均为 `0` 后，实测 `sent -> finished` 由 `206 ms` 降至 `28–29 ms`，Chrome 全屏 99p 帧时由 `300 ms` 降至 `69 ms`。
 9. **Wacom 手写笔与键盘盖合盖休眠实机排查**：针对 `WCOM0027:00` 通过 `DSDT`（`\_SB_.PCI0.I2C1.PEN1`）与临时内核诊断模块实测确认，`PEN_PWR`（`GPP_C4`）与 `PEN_RST`（`GPP_D14`）已上电拉高、`I2C1` 时序寄存器配置正常，但 `PEN_IRQ`（`GPP_D23`）始终为低且 `0x09`（含 `0x03..0x77` 全总线扫描）均返回 `-EREMOTEIO`，证实测试机无手写笔硬件；合盖实测 `bh1730` 光感已降至 `0 lux`，但 `/proc/acpi/button/lid/LID0/state` 始终保持 `open` 且 `gpe10=0`，测试机/键盘盖未产生硬件霍尔合盖信号。
+10. **`s2idle` 休眠后电源键无法亮屏根因**：Galaxy Book 12 电源键走 `INT33D6`（`intel-vbtn.ko`，`PNP0C0C` `_STA=0`）。锁屏后 1–2 秒内尚未进入 `s2idle` 时可正常亮屏；一旦进入 `s2idle`，`intel-vbtn` 的 `notify_handler` 在 `priv->wakeup_mode` 下仅调用 0 ms 的 `pm_wakeup_hard_event()` 并直接 `if (ke->type == KE_KEY) return;`，将 `KEY_POWER` 吞掉且无唤醒保持窗口，导致内核刚醒来却未送达 Android，随即被 `android.system.suspend-service` 再次压入休眠（而按键盘会正常发按键事件从而唤醒）。新增 [kernel/isa_emu_patch/intel_vbtn_android_wake.sh](../kernel/isa_emu_patch/intel_vbtn_android_wake.sh) 接入 [kernel/build_kernel.sh](../kernel/build_kernel.sh)，当 `wakeup_mode` 收到 `KEY_POWER` 时调用 `pm_wakeup_dev_event(&device->dev, 2000, true)` 并继续通过 `sparse_keymap_report_event()` 上报按键；重编 `usb/galaxybook12/kmod/intel-vbtn.ko` 并在实机约 9 分钟真实 `s2idle` 后热加载验证单击电源键正常唤醒亮屏。
 
 ---
 
@@ -98,6 +100,7 @@
 | 子系统 / 功能 | 状态 | 说明与对应实现 |
 |---|---|---|
 | 触摸屏（`SYNP1234`） | **已适配并验证** | 内核 `#68` 内置 `MFD_INTEL_LPSS_ACPI=y`（`I2C4` / `INT3446`） |
+| `s2idle` 休眠与电源键唤醒 | **已适配并验证** | [intel_vbtn_android_wake.sh](../kernel/isa_emu_patch/intel_vbtn_android_wake.sh) + [usb/galaxybook12/kmod/intel-vbtn.ko](../usb/galaxybook12/kmod/intel-vbtn.ko)（在 [usb/hwdetect.sh](../usb/hwdetect.sh#L638-L641) 优先加载） |
 | AMOLED 亮度与硬件色彩切换 | **已适配并验证** | DP-AUX 50 ms 轮询调光（`galaxybook-brightness`）+ `AMOLED 色彩` 快捷设置磁贴（[gb12-color-app/](../gb12-color-app/)） |
 | 音频（ALC298 扬声器/耳机）与 `s2idle` 恢复 | **已适配并验证** | `alc298_init` + `mixer_paths.xml` + `run-audio.sh` 常驻与 `power_save=0` |
 | Wi-Fi 与蓝牙（QCA6174A） | **已适配并验证** | `ath10k_pci` + `btusb` `0x0157` -> `0xfd57` 修复（[btusb_qca_rome_evt.sh](../kernel/isa_emu_patch/btusb_qca_rome_evt.sh)） |

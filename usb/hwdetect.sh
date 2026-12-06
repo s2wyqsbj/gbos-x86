@@ -635,10 +635,10 @@ gbos_load_galaxybook12_modules() {
   gbos_is_galaxybook12 || return 0
   [ -d "$G/galaxybook12/kmod" ] || return 0
   _gk="$G/galaxybook12/kmod"
-  for _dep in st_sensors st_sensors_i2c st_accel st_accel_i2c industrialio v4l2-cci videobuf2-dma-sg; do
+  for _dep in st_sensors st_sensors_i2c st_accel st_accel_i2c industrialio v4l2-cci videobuf2-dma-sg sparse-keymap; do
     modprobe -q "$_dep" 2>/dev/null || true
   done
-  for _m in st_accel_samsung bh1730_samsung ipu-bridge intel_skl_int3472_common intel_skl_int3472_discrete ipu3-cio2 dw9807-vcm imx258 imx241; do
+  for _m in intel-vbtn st_accel_samsung bh1730_samsung ipu-bridge intel_skl_int3472_common intel_skl_int3472_discrete ipu3-cio2 dw9807-vcm imx258 imx241; do
     [ -f "$_gk/$_m.ko" ] && insmod "$_gk/$_m.ko" 2>/dev/null || true
   done
   log "hwdetect: loaded Samsung Galaxy Book 12 modules from $_gk"
