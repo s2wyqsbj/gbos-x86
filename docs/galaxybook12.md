@@ -115,6 +115,6 @@
 
 ## 5. 最新镜像产出
 
-- 镜像文件：`dist/gbOS86-20261205.img`（`6,712,983,552` 字节）
-- SHA-256：`c875601f308c3e89f8e54b330aa6544ba2c92a2da81e4e06d2013583f057fafd`
-- 写入工具：`balenaEtcher`、`Rufus` 或 `sudo dd if=dist/gbOS86-20261205.img of=/dev/rdiskN bs=4m`；已有内置磁盘安装的用户从 U 盘启动后选择 **2 → 1 (Update)** 即可保留应用与数据升级。
+- 镜像文件：`dist/gbOS86-20261206.img`（`6,712,983,552` 字节）
+- SHA-256：`3192a49a3fa88ac05c901ff651ff26ab015182e0a2c9b3d97c2d273c3d241a77`
+- 写入工具：`balenaEtcher`、`Rufus` 或 `sudo dd if=dist/gbOS86-20261206.img of=/dev/rdiskN bs=4m`；已有内置磁盘安装的用户从 U 盘启动后选择 **2 → 1 (Update)** 即可保留应用与数据升级。
